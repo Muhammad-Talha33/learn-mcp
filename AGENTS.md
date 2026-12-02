@@ -31,8 +31,9 @@ The Skills over MCP, Tasks and Events extensions stay in the roadmap even where 
 
 | Area | Choice |
 | --- | --- |
-| Language | TypeScript (strict mode) |
+| Language | TypeScript (strict mode), the default language everywhere: the work is harness engineering, not model engineering (`docs/why-typescript-and-workers.md`). Don't add Python code to a step |
 | TypeScript tooling | TypeScript 7 for type-checking only (`noEmit`), while Wrangler bundles the code with esbuild. Types come from `wrangler types` (a `typecheck` script runs `wrangler types && tsc`), with `@types/node` installed and the tsconfig using `moduleResolution: "bundler"` and `isolatedModules`. Each step sets `compatibility_date` to the day it is created, and adds no `nodejs_compat` flag, because Node.js compatibility is on by default from 2026-08-04 |
+| Schemas and validation | Zod 4: one schema for every tool input, output and structured result, giving the TypeScript type, the runtime check and the JSON Schema. No second validation library |
 | Development | Claude in a Claude project (threads) on the learner's local clone; the Code tab of Claude Desktop as a fallback |
 | Git and GitHub | GitHub Desktop for the learner's own Git work (clone, diff, commit, tag, push, sync). Claude may read git status and diffs, but never commits or pushes |
 | Hosting | Cloudflare Workers (deployed with Wrangler) |
@@ -142,7 +143,7 @@ If a step's `package.json` defines different scripts, follow that file. When you
 ## Coding conventions
 
 - TypeScript in strict mode, ES modules, `async`/`await`. No `any` without a comment explaining why.
-- Validate every tool input with a schema (e.g. Zod), and keep input schemas tight: required fields, enums, length limits.
+- Validate every tool input with a Zod 4 schema, and keep input schemas tight: required fields, enums, length limits.
 - Treat tool names, descriptions and schemas as prompts. They are written for the model, so make them clear and specific.
 - Return structured content alongside a short text summary.
 - Set tool annotations correctly (`readOnlyHint`, `destructiveHint`, etc.).

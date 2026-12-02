@@ -80,6 +80,7 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 | Area | Choice |
 | --- | --- |
 | Language | TypeScript |
+| Schemas and validation | [Zod 4](https://zod.dev/), one schema for every tool input, output and structured result |
 | Development | Claude in a Claude project (threads) in [the Claude app](https://claude.com/download), working on your local clone; the **Code** tab of Claude Desktop as a fallback |
 | Git and GitHub | GitHub Desktop: you review, commit and push, never Claude |
 | Hosting | Cloudflare (Workers) |
@@ -99,6 +100,7 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 
 These choices form one stack, which we call **the Agent Factory Stack**: **TypeScript** as the language, **Cloudflare** as the infrastructure, **Better Auth** for identity, **Neon Postgres** as the system of record, with **pgvector** inside it for search by meaning, and **MCP** as the way AI clients reach your app. Its main advantage is architectural:
 
+- **TypeScript everywhere.** Most of the work is harness engineering, the software that puts a model to work, not model engineering, so the default language is TypeScript from the widget to the database, with Zod checking every piece of data that comes in. Python stays the language of training models, which this bootcamp doesn't do ([why](docs/why-typescript-and-workers.md#most-of-the-work-is-harness-engineering)).
 - **Serverless-first.** Your server is a Cloudflare Worker that runs per request, and Neon runs Postgres the same way. There is no machine to size or keep running.
 - **Inexpensive to start.** Cloudflare's free plan needs no credit card, every step fits Cloudflare's and Neon's free plans, and the user's AI client pays for the model, so you can build and demo for a client before you pay for hosting (see [Costs and cleanup](docs/costs-and-cleanup.md)).
 - **Scales on demand.** The same code serves ten users or ten thousand. The database is the part you plan for, in steps 6 and 7.
