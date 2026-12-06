@@ -1,0 +1,270 @@
+import { env, exports } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { recoverable } from "../src/tools";
+
+// The tests call the Worker the way a client does, over /mcp, so they check the
+// tool names, schemas and results the model actually sees. KV here is the
+// local simulated namespace from wrangler.jsonc, never your real one.
+
+interface ToolResult {
+  isError?: boolean;
+  content: { type: string; text: string }[];
+  structuredContent?: Record<string, unknown>;
+}
+
+interface JsonRpcReply {
+  id: number;
+  result?: ToolResult;
+  error?: { code: number; message: string };
+}
+
+let nextId = 1;
+
+// The 2026-07-28 transport puts the protocol version, client info and client
+// capabilities on every request (no initialize handshake), and repeats the
+// method and tool name in headers so proxies can route without parsing the body.
+function mcpRequest(
+  method: "tools/call" | "tools/list",
+  params: Record<string, unknown>,
+  toolName?: string,
+): Request {
+  const body = {
+    jsonrpc: "2.0",
+    id: nextId++,
+    method,
+    params: {
+      ...params,
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": { name: "vitest", version: "1.0.0" },
+        "io.modelcontextprotocol/clientCapabilities": {},
+      },
+    },
+  };
+
+  const headers: Record<string, string> = {
+    // A direct fetch() into the Worker has no network layer to add Host, and
+    // createMcpHandler refuses requests without one (DNS-rebinding protection).
+    Host: "localhost",
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+    "MCP-Protocol-Version": "2026-07-28",
+    "Mcp-Method": method,
+  };
+  if (toolName) headers["Mcp-Name"] = toolName;
+
+  return new Request("http://localhost/mcp", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+function toolRequest(name: string, args: Record<string, unknown>): Request {
+  return mcpRequest("tools/call", { name, arguments: args }, name);
+}
+
+// The handler answers tools/call with plain JSON today (responseMode "auto"),
+// but the transport allows a one-event SSE stream too, so read either.
+async function readJsonRpc(response: Response): Promise<JsonRpcReply> {
+  const text = await response.text();
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${text}`);
+  if (response.headers.get("Content-Type")?.includes("text/event-stream")) {
+    const dataLine = text.split("\n").find((line) => line.startsWith("data:"));
+    if (!dataLine) throw new Error(`No data line in SSE response: ${text}`);
+    return JSON.parse(dataLine.slice("data:".length)) as JsonRpcReply;
+  }
+  return JSON.parse(text) as JsonRpcReply;
+}
+
+async function callTool(name: string, args: Record<string, unknown>): Promise<JsonRpcReply> {
+  return readJsonRpc(await exports.default.fetch(toolRequest(name, args)));
+}
+
+// A successful call: no protocol error and no tool error.
+async function callOk(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const reply = await callTool(name, args);
+  expect(reply.error).toBeUndefined();
+  expect(reply.result?.isError ?? false).toBe(false);
+  return reply.result as ToolResult;
+}
+
+// A recoverable error is a tool result with isError (which the model reads),
+// not a protocol error (which the host shows as a failure), and its text says
+// what to do next. Each fragment checks one part of that message.
+function expectToolError(reply: JsonRpcReply, ...fragments: string[]): string {
+  expect(reply.error).toBeUndefined();
+  expect(reply.result?.isError).toBe(true);
+  const text = reply.result?.content[0]?.text ?? "";
+  for (const fragment of fragments) expect(text).toContain(fragment);
+  return text;
+}
+
+const MISSING_ID = "00000000-0000-4000-8000-000000000000";
+
+describe("notes tools", () => {
+  // The first request to reach the Worker loads src/index.ts and its imports
+  // (agents, the MCP SDK, zod). That one-off cold start took 0.9-1.7 s in
+  // step 01 and can pass 5 s on a slower machine, so pay it once, before the
+  // tests, with its own generous limit. The tests below keep the default 5 s
+  // timeout, so a real slowdown still fails them.
+  beforeAll(async () => {
+    const response = await exports.default.fetch(
+      new Request("http://localhost/", { headers: { Host: "localhost" } }),
+    );
+    await response.text(); // a 404 is fine: we only need the module loaded
+  }, 30_000);
+
+  it("advertises the right annotations and an output schema for every tool", async () => {
+    const reply = await readJsonRpc(await exports.default.fetch(mcpRequest("tools/list", {})));
+    expect(reply.error).toBeUndefined();
+
+    interface ListedTool {
+      name: string;
+      outputSchema?: object;
+      annotations?: Record<string, unknown>;
+    }
+    const tools = (reply.result as unknown as { tools: ListedTool[] }).tools;
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    expect(Object.keys(byName).sort()).toEqual([
+      "create_note",
+      "delete_note",
+      "get_note",
+      "list_notes",
+    ]);
+
+    // What a host uses to decide what to auto-approve and what to confirm.
+    const expected: Record<string, { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean }> = {
+      list_notes: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      get_note: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      create_note: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      delete_note: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    };
+    for (const [name, hints] of Object.entries(expected)) {
+      const tool = byName[name];
+      expect(tool?.outputSchema).toBeDefined();
+      expect(tool?.annotations).toMatchObject({ ...hints, openWorldHint: false });
+      expect(typeof tool?.annotations?.title).toBe("string");
+    }
+  });
+
+  it("creates, reads, lists and deletes a note", async () => {
+    const created = await callOk("create_note", {
+      title: "Call with Ali at Karachi Foods",
+      body: "Wants the new price list by Friday.",
+      category: "call",
+    });
+    const note = created.structuredContent as { id: string; title: string; category: string };
+    expect(note.title).toBe("Call with Ali at Karachi Foods");
+    expect(note.category).toBe("call");
+    expect(created.content[0]?.text).toContain(note.id);
+
+    const read = await callOk("get_note", { id: note.id });
+    expect(read.structuredContent).toMatchObject({
+      id: note.id,
+      body: "Wants the new price list by Friday.",
+    });
+
+    const listed = await callOk("list_notes", {});
+    const ids = (listed.structuredContent?.notes as { id: string }[]).map((n) => n.id);
+    expect(ids).toContain(note.id);
+
+    const deleted = await callOk("delete_note", { id: note.id });
+    expect(deleted.structuredContent).toEqual({ id: note.id, deleted: true });
+
+    // Gone: reading or deleting it again is a recoverable error that names
+    // the next step.
+    for (const tool of ["get_note", "delete_note"]) {
+      const again = await callTool(tool, { id: note.id });
+      expect(again.result?.isError).toBe(true);
+      expect(again.result?.content[0]?.text).toContain("list_notes");
+    }
+  });
+
+  it("defaults the category to general", async () => {
+    const created = await callOk("create_note", { title: "Reminder", body: "Check stock levels." });
+    expect(created.structuredContent?.category).toBe("general");
+  });
+
+  it("explains how to recover when a note does not exist", async () => {
+    for (const tool of ["get_note", "delete_note"]) {
+      expectToolError(await callTool(tool, { id: MISSING_ID }), MISSING_ID, "list_notes");
+    }
+  });
+
+  it("refuses bad input with a message that names the field and the fix", async () => {
+    // A title where an id belongs: the commonest mistake, so the fix is named.
+    expectToolError(
+      await callTool("get_note", { id: "Call with Ali" }),
+      "id:",
+      "not a title",
+      "list_notes",
+    );
+    expectToolError(await callTool("delete_note", {}), "id:");
+    expectToolError(
+      await callTool("create_note", { title: "x".repeat(121), body: "Too long a title." }),
+      "title:",
+      "120 characters or fewer",
+    );
+    expectToolError(
+      await callTool("create_note", { title: "Empty body", body: "   " }),
+      "body:",
+      "must not be empty",
+    );
+    expectToolError(
+      await callTool("create_note", { title: "Bad category", body: "Text.", category: "phone" }),
+      "category:",
+      "'general'",
+    );
+    expectToolError(await callTool("list_notes", { limit: 51 }), "limit:");
+  });
+
+  it("never says 'no notes' for a cursor that leads nowhere", async () => {
+    // Local KV returns an empty page for a made-up cursor, while live KV may
+    // reject it. Either way the model must be told to start again, not that
+    // the user has no notes.
+    const reply = await callTool("list_notes", { cursor: "made-up-cursor" });
+    const text = reply.result?.content[0]?.text ?? "";
+    expect(text).not.toContain("There are no notes yet");
+    expect(text).toContain("without a cursor");
+  });
+
+  it("tells the model when a stored note can't be read, and still lets it be deleted", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    await env.NOTES.put(`note:${id}`, "{ this is not json");
+
+    expectToolError(await callTool("get_note", { id }), id, "can't read", "delete_note");
+    const deleted = await callOk("delete_note", { id });
+    expect(deleted.structuredContent).toEqual({ id, deleted: true });
+  });
+
+  it("hides storage failures behind a message the model can act on", async () => {
+    // KV can't be made to fail on demand, so this checks the wrapper directly.
+    const handler = recoverable("create_note", "The note was probably not saved.", async () => {
+      throw new Error("KV PUT failed: internal detail 7f3a");
+    });
+    const result = await handler({});
+
+    expect(result.isError).toBe(true);
+    const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+    expect(text).toContain("not a problem with the input");
+    expect(text).toContain("probably not saved");
+    expect(text).not.toContain("7f3a");
+  });
+
+  it("pages the list with limit and nextCursor", async () => {
+    for (let i = 1; i <= 3; i++) {
+      await callOk("create_note", { title: `Paging note ${i}`, body: "Paging test." });
+    }
+
+    const first = await callOk("list_notes", { limit: 2 });
+    const firstPage = first.structuredContent as { notes: { id: string }[]; nextCursor: string | null };
+    expect(firstPage.notes).toHaveLength(2);
+    expect(firstPage.nextCursor).not.toBeNull();
+
+    const second = await callOk("list_notes", { limit: 2, cursor: firstPage.nextCursor });
+    const secondPage = second.structuredContent as { notes: { id: string }[] };
+    const firstIds = firstPage.notes.map((n) => n.id);
+    for (const n of secondPage.notes) expect(firstIds).not.toContain(n.id);
+  });
+});
