@@ -1,0 +1,3 @@
+# Local secrets for `wrangler dev` go in .dev.vars (never committed).
+# This step has no secrets yet. Later steps add placeholders here, for example:
+# SOME_API_KEY=replace-me
