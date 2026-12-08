@@ -1,0 +1,38 @@
+{
+  "name": "learn-mcp-step-05",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "wrangler types --env-file .dev.vars.example && tsc && tsc -p test",
+    "test": "vitest run",
+    "auth:generate": "npx auth@1.7.30 generate --config scripts/auth-schema.config.ts --output migrations/NEXT_better_auth.sql",
+    "db:migrate:local": "wrangler d1 migrations apply learn-mcp-step-05-auth --local",
+    "db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-05-auth --remote",
+    "neon:generate-sample": "node scripts/generate-flat-sales.ts",
+    "neon:migrate:dev": "node scripts/migrate.ts DATABASE_URL",
+    "neon:migrate:step05": "node scripts/migrate.ts STEP05_DATABASE_URL",
+    "neon:seed:dev": "node scripts/seed.ts DATABASE_URL",
+    "neon:seed:step05": "node scripts/seed.ts STEP05_DATABASE_URL"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.30",
+    "@better-auth/mcp": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.30",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.30",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
+  }
+}
