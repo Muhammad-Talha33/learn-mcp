@@ -6,7 +6,7 @@ Project defence: https://drive.google.com/file/d/1mTQPqHapUZ0hfVBsMhDNN2-YDAij0W
 
 ## What this step adds
 
-- **pgvector on Neon** (`db/migrations/0008_search_by_meaning.sql`): `policy_documents` and `policy_passages` (one row per rule, with its line number and a 1,024-number `bge-m3` embedding), plus `products.description` and `products.description_embedding`. Both new tables are under forced row-level security in the shared and the dedicated database. `0009_vector_indexes.sql` adds HNSW indexes (`vector_cosine_ops`).
+- **pgvector on Neon** (`db/migrations/0008_search_by_meaning.sql`): `policy_documents` and `policy_passages` (one row per rule, with its line number and a 1,024-number `bge-m3` embedding), plus `products.description` and `products.description_embedding`. Both new tables are under forced row-level security in the shared and the dedicated database. `0009_vector_indexes.sql` adds HNSW indexes (`vector_cosine_ops`). `0010_vector_function_grants.sql` lets `stockroom_app` run pgvector's functions (see Security).
 - **An embedder** (`src/embeddings.ts`): Workers AI `@cf/baai/bge-m3` through the `AI` binding in the Worker, the same model through the REST API in the scripts, and a deterministic test embedder (`EMBEDDER=test`) for `npm test` and CI. Each vector is checked for count, length 1,024 and finite numbers before it reaches the database.
 - **Three tools** (`src/search-tools.ts`):
   - `search_sales_policy` (read-only) returns up to three rules, each cited as `(document, line N)` in the text as well as the structured result, or abstains when nothing reaches the threshold.
@@ -108,6 +108,12 @@ Screenshots:
 - The cross-company tests use content only one company has (Chenab's 15 percent rule against Potohar's "no discount for new customers", and per-company marker rules), so a match can't be a coincidence.
 - `add_policy_document` is admin only, checked against the role read on this request. Its input is bounded (12,000 characters, 60 rules, 600 characters a rule), and nothing is stored when a check fails.
 - Policy text is data, not instructions: the tool returns it as quoted rules with citations, and the description tells the model to answer only from them.
+- **Function privileges (found by CI, fixed in 0010).** The first CI run failed with "permission denied for function cosine_distance" when the eval searched as `stockroom_app`.
+  - The cause: 0006 runs `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`. Default privileges belong to the role that ran that statement and apply to functions it creates later. CI's migrations run as `postgres`, so 0008's `CREATE EXTENSION vector` made every pgvector function without EXECUTE for PUBLIC.
+  - Why Neon didn't fail: there the extension's functions belong to Neon's `cloud_admin` role, with the default ACL (PUBLIC may execute), and the only default-privilege rule is `neondb_owner`'s. I checked this on `step-08-dev`.
+  - The fix, in a new migration rather than an edit to 0008: grant EXECUTE to `stockroom_app` only on functions that belong to the `vector` extension (found through `pg_depend`), skipping any it can already run, so on Neon it grants nothing. `copy_demo_sales` and every other function of ours stay revoked.
+  - `test/schema.test.ts` checks it in the shared and the dedicated database: a `<=>` search runs as `stockroom_app`, every pgvector function is executable, `copy_demo_sales` still fails with `42501`, and no non-extension function in public or staging is executable by the connector.
+  - Applied to `step-08` and `step-08-dev` on 2026-12-08. Nothing in `src/` changed, so there was no redeploy.
 - Secrets: the Workers AI token and every connection string live only in the git-ignored `.env` and `.dev.vars`, and in Hyperdrive. The deployed `BETTER_AUTH_SECRET` was generated and piped into `wrangler secret put` without being printed.
 
 ## Known limits
@@ -118,6 +124,7 @@ Screenshots:
 - The HNSW index isn't used at this size. With many companies sharing one large table, HNSW filtering by company could return fewer than three rows. pgvector 0.8's iterative index scans (`hnsw.iterative_scan`) are the fix when that day comes.
 - Changing the embedding model means re-embedding everything; vectors from different models can't be compared.
 - Product embeddings are made by `npm run embed`, not when a product changes, so a new or edited product isn't found until the next run.
+- **Neon hid a privilege bug.** Neon always installs extensions as its own role, so the `npm test` suites on Neon can't reproduce the CI failure above; only CI's plain Postgres does. The schema tests would still catch a missing grant if the extension were ever installed as our own role, and CI is the real check. A new extension added later will need the same treatment.
 - See `TENANCY.md` for the tenancy limits carried over from step 7.
 
 ## Reflection

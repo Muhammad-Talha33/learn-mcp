@@ -39,6 +39,7 @@ describe("migrations", () => {
       "0007_company_settings.sql",
       "0008_search_by_meaning.sql",
       "0009_vector_indexes.sql",
+      "0010_vector_function_grants.sql",
     ]);
     for (const row of rows) expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -175,4 +176,48 @@ describe("copy_demo_sales (the seed)", () => {
   it("refuses to copy into the demo company", async () => {
     expect(await failure("SELECT copy_demo_sales('demo-stockroom')")).toBe("P0001");
   });
+});
+
+// 0010: CI's Postgres created pgvector's functions as the role whose default
+// privileges 0006 revoked, so stockroom_app couldn't run <=>. The connector
+// must be able to run the extension's functions, and still none of ours.
+describe("function privileges for stockroom_app (0010)", () => {
+  for (const db of ["HYPERDRIVE", "DEDICATED_DB_1"] as const) {
+    it(`can run a <=> search, in ${db}`, async () => {
+      const [row] = await sql<{ d: number }>("SELECT '[1,0,0]'::vector <=> '[0,1,0]'::vector AS d", [], { as: "connector", db });
+      expect(row?.d).toBeCloseTo(1, 6);
+      // The same ORDER BY the search uses, over a real table, under RLS.
+      const rows = await sql(
+        "SELECT line FROM policy_passages WHERE org_id = $1 ORDER BY embedding <=> array_fill(0.1::real, ARRAY[1024])::vector LIMIT 3",
+        ["org-privileges"],
+        { as: "connector", org: "org-privileges", db },
+      );
+      expect(rows).toEqual([]);
+    });
+
+    it(`can execute every pgvector function, and still cannot run copy_demo_sales, in ${db}`, async () => {
+      const missing = await sql<{ fn: string }>(
+        `SELECT p.oid::regprocedure::text AS fn FROM pg_proc p
+         JOIN pg_depend d ON d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+         JOIN pg_extension e ON e.oid = d.refobjid AND e.extname = 'vector'
+         WHERE NOT has_function_privilege('stockroom_app', p.oid, 'EXECUTE')`,
+        [],
+        { db },
+      );
+      expect(missing).toEqual([]);
+      expect(await failure("SELECT copy_demo_sales('org-sneaky')", [], { as: "connector", db })).toBe("42501");
+    });
+
+    it(`has no EXECUTE on any function of ours (outside an extension), in ${db}`, async () => {
+      const ours = await sql<{ fn: string }>(
+        `SELECT p.oid::regprocedure::text AS fn FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace AND n.nspname IN ('public', 'staging')
+         WHERE NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+           AND has_function_privilege('stockroom_app', p.oid, 'EXECUTE')`,
+        [],
+        { db },
+      );
+      expect(ours).toEqual([]);
+    });
+  }
 });
