@@ -1,0 +1,305 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { callTool, failure, orgOf, plantCompany, rpc, seedCompany, sql } from "./mcp";
+import { connectAs } from "./oauth";
+
+// The data matrix (book lesson 19.12): act as one company against every table
+// and every tool, and find nothing of another company's. Two companies:
+//   A ("Aleem"): the demo sales;
+//   B ("Zebra"): one row in every table, each named "Zebra...", so any leak of
+//                B's data shows up as the word Zebra in A's results.
+// The table half runs as stockroom_app, the role the Worker uses through
+// Hyperdrive, so it tests the real policies and grants, not the tools.
+// test/query-check.test.ts covers the one bug this matrix can't see.
+
+const TABLES = ["categories", "customers", "products", "orders", "order_items", "staging.flat_sales"] as const;
+const WRITABLE = ["categories", "customers", "products", "orders", "order_items"] as const;
+const MARKER = "Zebra";
+const RLS_VIOLATION = "42501"; // also "permission denied", the same SQLSTATE
+
+let tokenA = "";
+let tokenB = "";
+let orgA = "";
+let orgB = "";
+/** One of B's rows from each table, for the write attempts. */
+let b: { category_id: string; customer_id: string; product_id: string; order_id: string } = {
+  category_id: "",
+  customer_id: "",
+  product_id: "",
+  order_id: "",
+};
+
+const asA = { org: "", as: "connector" as const };
+
+beforeAll(async () => {
+  tokenA = await connectAs("aleem@example.com");
+  orgA = await orgOf(tokenA);
+  tokenB = await connectAs("zebra@example.com");
+  orgB = await orgOf(tokenB);
+  asA.org = orgA;
+  await seedCompany(orgA);
+  await plantCompany(orgB, MARKER);
+  const [ids] = await sql<typeof b>(
+    `SELECT c.category_id::text, cu.customer_id::text, p.product_id::text, o.order_id::text
+     FROM categories c, customers cu, products p, orders o
+     WHERE c.org_id = $1 AND cu.org_id = $1 AND p.org_id = $1 AND o.org_id = $1`,
+    [orgB],
+    { org: orgB },
+  );
+  if (!ids) throw new Error("company B not planted");
+  b = ids;
+}, 120_000);
+
+describe("the connector role", () => {
+  it("has no BYPASSRLS and no other power beyond its grants", async () => {
+    const [role] = await sql<Record<string, boolean>>(
+      `SELECT rolbypassrls, rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolcanlogin
+       FROM pg_roles WHERE rolname = 'stockroom_app'`,
+    );
+    expect(role).toEqual({
+      rolbypassrls: false,
+      rolsuper: false,
+      rolcreaterole: false,
+      rolcreatedb: false,
+      rolreplication: false,
+      rolcanlogin: true,
+    });
+    // Nor does it inherit them: it is a member of no role at all, so it can't
+    // be in neon_superuser.
+    const memberOf = await sql(
+      `SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+       WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'stockroom_app')`,
+    );
+    expect(memberOf).toEqual([]);
+  });
+
+  it("is who the Worker connects as", async () => {
+    const [me] = await sql<{ current_user: string }>("SELECT current_user", [], { as: "connector" });
+    expect(me?.current_user).toBe("stockroom_app");
+  });
+
+  it("can't change the schema", async () => {
+    expect(await failure("CREATE TABLE public.sneaky (id int)", [], { as: "connector" })).toBe("42501");
+    expect(await failure("CREATE TABLE staging.sneaky (id int)", [], { as: "connector" })).toBe("42501");
+    expect(await failure("ALTER TABLE orders ADD COLUMN sneaky int", [], { as: "connector" })).toBe("42501");
+    expect(await failure("ALTER TABLE orders DISABLE ROW LEVEL SECURITY", [], { as: "connector" })).toBe("42501");
+    expect(await failure("DROP POLICY tenant_isolation ON orders", [], { as: "connector" })).toBe("42501");
+  });
+
+  it("can't read the migrations table or run the seed function", async () => {
+    expect(await failure("SELECT * FROM schema_migrations", [], { as: "connector" })).toBe("42501");
+    expect(await failure("SELECT copy_demo_sales('org-sneaky')", [], { as: "connector" })).toBe("42501");
+  });
+});
+
+describe("what row-level security doesn't cover (lesson 19.10)", () => {
+  it("lets neither role TRUNCATE a business table", async () => {
+    const rows = await sql<{ table: string; connector: boolean; owner: boolean }>(
+      `SELECT t AS table,
+              has_table_privilege('stockroom_app', t, 'TRUNCATE') AS connector,
+              has_table_privilege(current_user, t, 'TRUNCATE') AS owner
+       FROM unnest($1::text[]) AS t`,
+      [TABLES],
+    );
+    for (const row of rows) expect(row, row.table).toEqual({ table: row.table, connector: false, owner: false });
+    expect(await failure("TRUNCATE orders CASCADE", [], { as: "connector" })).toBe("42501");
+  });
+
+  it("has no SECURITY DEFINER function the connector can run", async () => {
+    const definers = await sql(
+      `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname IN ('public', 'staging') AND p.prosecdef
+         AND has_function_privilege('stockroom_app', p.oid, 'EXECUTE')`,
+    );
+    expect(definers).toEqual([]);
+  });
+
+  it("has no view the connector can read unless it is security_invoker, and no materialized view", async () => {
+    const views = await sql(
+      `SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname IN ('public', 'staging') AND c.relkind IN ('v', 'm')
+         AND has_table_privilege('stockroom_app', c.oid, 'SELECT')
+         AND (c.relkind = 'm' OR NOT coalesce('security_invoker=true' = ANY(c.reloptions), false))`,
+    );
+    expect(views).toEqual([]);
+  });
+});
+
+describe("the policies on every table", () => {
+  it("are enabled and forced, with a WITH CHECK as strict as USING", async () => {
+    const rows = await sql<{ table: string; enabled: boolean; forced: boolean; policies: number; weak: number }>(
+      `SELECT n.nspname || '.' || c.relname AS table, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
+              (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname) AS policies,
+              (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname
+                 AND (p.with_check IS NULL OR p.with_check <> p.qual OR p.qual NOT LIKE '%app.tenant_id%'
+                      OR p.permissive <> 'PERMISSIVE' OR p.cmd <> 'ALL')) AS weak
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE (n.nspname, c.relname) IN (('public','categories'),('public','customers'),('public','products'),
+                                        ('public','orders'),('public','order_items'),('staging','flat_sales'))
+       ORDER BY 1`,
+    );
+    expect(rows.length).toBe(TABLES.length);
+    for (const row of rows) expect(row, row.table).toEqual({ table: row.table, enabled: true, forced: true, policies: 1, weak: 0 });
+  });
+
+  it("cover every table that has an org_id, including ones added later", async () => {
+    const unprotected = await sql(
+      `SELECT c.table_schema, c.table_name FROM information_schema.columns c
+       JOIN pg_class k ON k.relname = c.table_name
+       JOIN pg_namespace n ON n.oid = k.relnamespace AND n.nspname = c.table_schema
+       WHERE c.column_name = 'org_id' AND c.table_schema IN ('public', 'staging')
+         AND NOT (k.relrowsecurity AND k.relforcerowsecurity)`,
+    );
+    expect(unprotected).toEqual([]);
+  });
+});
+
+describe.each(TABLES)("%s, as company A through stockroom_app", (table) => {
+  it("shows A's own rows and none of B's", async () => {
+    const orgs = await sql<{ org_id: string; n: number }>(`SELECT org_id, count(*)::int AS n FROM ${table} GROUP BY org_id`, [], asA);
+    expect(orgs.map((r) => r.org_id)).toEqual([orgA]);
+    expect(orgs[0]?.n).toBeGreaterThan(0);
+    const named = await sql(`SELECT 1 FROM ${table} WHERE org_id = $1`, [orgB], asA);
+    expect(named).toEqual([]);
+  });
+
+  it("shows nothing at all when no company is set (fails closed)", async () => {
+    const [none] = await sql<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`, [], { as: "connector" });
+    expect(none?.n).toBe(0);
+    const [empty] = await sql<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`, [], { as: "connector", org: "" });
+    expect(empty?.n).toBe(0);
+  });
+
+  it("can't change or delete B's rows", async () => {
+    if (table === "staging.flat_sales") {
+      // The connector may only read the spreadsheet.
+      expect(await failure(`DELETE FROM ${table} WHERE org_id = $1`, [orgB], asA)).toBe("42501");
+      return;
+    }
+    const updated = await sql(`UPDATE ${table} SET org_id = org_id WHERE org_id = $1 RETURNING 1`, [orgB], asA);
+    expect(updated).toEqual([]);
+    const deleted = await sql(`DELETE FROM ${table} WHERE org_id = $1 RETURNING 1`, [orgB], asA);
+    expect(deleted).toEqual([]);
+  });
+});
+
+describe.each(WRITABLE)("writing B's rows into %s as company A", (table) => {
+  // Every insert names B's company and points only at B's rows, so nothing
+  // but the policy's WITH CHECK can refuse it.
+  const inserts: Record<(typeof WRITABLE)[number], [string, () => unknown[]]> = {
+    categories: ["INSERT INTO categories (org_id, name, tax_rate) VALUES ($1, 'Sneaky', 0.1)", () => [orgB]],
+    customers: [
+      "INSERT INTO customers (org_id, name, email, city) VALUES ($1, 'Sneaky', 'sneaky@example.com', 'Quetta')",
+      () => [orgB],
+    ],
+    products: ["INSERT INTO products (org_id, category_id, name, list_price) VALUES ($1, $2, 'Sneaky', 1)", () => [orgB, b.category_id]],
+    orders: [
+      "INSERT INTO orders (org_id, order_ref, customer_id, order_date) VALUES ($1, 'SNEAKY-1', $2, DATE '2026-12-01')",
+      () => [orgB, b.customer_id],
+    ],
+    order_items: [
+      "INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, 99, 1)",
+      () => [orgB, b.order_id, b.product_id],
+    ],
+  };
+
+  it("is refused by WITH CHECK", async () => {
+    const [text, params] = inserts[table];
+    expect(await failure(text, params(), asA)).toBe(RLS_VIOLATION);
+  });
+
+  it("can't move one of A's rows to B", async () => {
+    // PostgreSQL checks the policy on the new row before any foreign key, so
+    // the policy is what refuses this. Because this UPDATE reads the table, the
+    // new row must pass USING as well as WITH CHECK, so this test alone would
+    // not notice a weakened WITH CHECK; the insert test above does.
+    expect(await failure(`UPDATE ${table} SET org_id = $2 WHERE org_id = $1`, [orgA, orgB], asA)).toBe(RLS_VIOLATION);
+  });
+});
+
+// Every tool the server lists must appear here, so a new tool can't skip the matrix.
+const TOOL_CALLS: Record<string, Record<string, unknown>[]> = {
+  whoami: [{}],
+  list_company_members: [{}],
+  describe_schema: [{}],
+  answer_business_question: [
+    "monthly_revenue",
+    "top_products",
+    "top_customers",
+    "revenue_by_category",
+    "revenue_by_city",
+    "average_order_value",
+    "repeat_customers",
+    "price_changes",
+    "slow_movers",
+    "inactive_customers",
+  ].map((question) => ({ question, limit: 50 })),
+  compare_designs: ["customer_cities", "total_revenue", "product_prices", "product_list"].map((comparison) => ({ comparison })),
+  list_orders: [{ page_size: 50 }, { customer: MARKER }, { product: MARKER }, { from: "2026-11-20", to: "2026-11-20", page_size: 50 }],
+  get_sales_summary: ["month", "product", "customer"].map((group_by) => ({ group_by, limit: 24 })),
+  create_order: [], // writes: covered below
+};
+
+describe("every tool, as company A", () => {
+  it("is in the matrix", async () => {
+    const { tools } = (await rpc(tokenA, "tools/list", {})).result as { tools: { name: string }[] };
+    for (const tool of tools) expect(Object.keys(TOOL_CALLS), `${tool.name} has no matrix entry`).toContain(tool.name);
+  });
+
+  it.each(Object.entries(TOOL_CALLS).filter(([, calls]) => calls.length))("%s never returns B's data", async (name, calls) => {
+    for (const args of calls) {
+      const result = await callTool(tokenA, name, args);
+      // An error would hide a leak as well as it hides the data, so it fails too.
+      expect(result.isError ?? false, `${name} ${JSON.stringify(args)}: ${result.content[0]?.text}`).toBe(false);
+      const everything = JSON.stringify(result);
+      expect(everything, `${name} ${JSON.stringify(args)}`).not.toContain(MARKER);
+      expect(everything, `${name} ${JSON.stringify(args)}`).not.toContain(orgB);
+      expect(everything).not.toContain("Gwadar");
+    }
+  });
+
+  it("finds A's own data, so an empty answer can't pass as safe", async () => {
+    const page = (await callTool(tokenA, "list_orders", {})).structuredContent as { matching: { orders: number } };
+    expect(page.matching.orders).toBeGreaterThan(100);
+    const summary = (await callTool(tokenA, "get_sales_summary", { group_by: "customer" })).structuredContent as { rows: unknown[] };
+    expect(summary.rows.length).toBeGreaterThan(0);
+    const schema = (await callTool(tokenA, "describe_schema")).structuredContent as { tables: { rowsInYourCompany: number }[] };
+    for (const table of schema.tables) expect(table.rowsInYourCompany).toBeGreaterThan(0);
+    // A query that skipped forTenant() runs with no company set, and the
+    // policies then hide every row: that bug shows here as an empty answer.
+    for (const args of TOOL_CALLS.answer_business_question ?? []) {
+      const answer = (await callTool(tokenA, "answer_business_question", args)).structuredContent as { rows?: unknown[] };
+      expect(answer.rows?.length ?? 0, `answer_business_question ${JSON.stringify(args)} found none of A's rows`).toBeGreaterThan(0);
+    }
+  });
+
+  it("create_order: B's customer and B's product are 'not found', word for word like ones that don't exist", async () => {
+    const [product] = await sql<{ name: string }>("SELECT name FROM products WHERE org_id = $1 LIMIT 1", [orgA], { org: orgA });
+    const [customer] = await sql<{ email: string }>("SELECT email FROM customers WHERE org_id = $1 LIMIT 1", [orgA], { org: orgA });
+    const before = await sql<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgB], { org: orgB });
+
+    const text = async (args: Record<string, unknown>) => {
+      const result = await callTool(tokenA, "create_order", args);
+      expect(result.isError).toBe(true);
+      return result.content[0]?.text ?? "";
+    };
+    const bCustomer = await text({ customer_email: "zebra.corner@example.com", items: [{ product: product?.name, quantity: 1 }] });
+    const noCustomer = await text({ customer_email: "zzzzz.corner@example.com", items: [{ product: product?.name, quantity: 1 }] });
+    expect(bCustomer.replace("zebra", "zzzzz")).toBe(noCustomer);
+
+    const bProduct = await text({ customer_email: customer?.email, items: [{ product: "Zebra Crisps 100g", quantity: 1 }] });
+    const noProduct = await text({ customer_email: customer?.email, items: [{ product: "Zzzzz Crisps 100g", quantity: 1 }] });
+    expect(bProduct.replace("Zebra", "Zzzzz")).toBe(noProduct);
+
+    const after = await sql<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgB], { org: orgB });
+    expect(after).toEqual(before);
+  });
+});
+
+describe("company B, the other way round", () => {
+  it("sees its own order and none of A's", async () => {
+    const page = (await callTool(tokenB, "list_orders", {})).structuredContent as { orders: { order_ref: string; customer: string }[] };
+    expect(page.orders).toEqual([expect.objectContaining({ order_ref: "ZE-1", customer: "Zebra Corner" })]);
+    const all = JSON.stringify(await callTool(tokenB, "answer_business_question", { question: "top_customers", limit: 50 }));
+    expect(all).not.toContain("Karachi Foods");
+  });
+});
