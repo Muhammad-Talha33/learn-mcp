@@ -1,0 +1,68 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-07",
+	"main": "src/index.ts",
+	// The newest date the pinned Wrangler runtime supports (see NOTES.md). Node.js
+	// compatibility is on by default from 2026-08-04, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-04",
+	"observability": {
+		"enabled": true
+	},
+	// Not a secret: the public URL of this Worker. Better Auth uses it as the
+	// token issuer, and /mcp under it is the audience every token is bound to.
+	// For local dev, .dev.vars overrides it with http://localhost:8787.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-07.mtalha-dev.workers.dev"
+	},
+
+	// Better Auth's database: users, sessions, companies, memberships, OAuth
+	// clients and signing keys, plus the tenant table (each company's tier and
+	// which database it uses). D1 holds auth and tenancy data only. Created in
+	// your own account with
+	//   npx wrangler d1 create learn-mcp-step-07-auth
+	// The id is an identifier, not a secret. Local dev and tests use a local D1.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "fffd8105-1b54-4051-baa6-19a8742aadd9",
+			"migrations_dir": "migrations"
+		}
+	],
+
+	// Per-company settings are cached here under company-scoped keys such as
+	// org:<orgId>:settings (src/tenant.ts builds every key). Neon stays the
+	// source of truth; the cache only saves a database round trip. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-07-cache
+	"kv_namespaces": [
+		{
+			"binding": "CACHE",
+			"id": "62f8efe4bb8b437fa2aae31d04d6d633"
+		}
+	],
+
+	// Sales data lives in Neon Postgres, reached only through Hyperdrive, with
+	// query caching off. The Worker holds no connection string: each binding
+	// hands it one per request. There is one binding per tenant database, and
+	// the tenant router (src/tenant-router.ts) is the only code that picks one:
+	//   HYPERDRIVE      the shared database, for every shared-tier company,
+	//                   kept apart by row-level security;
+	//   DEDICATED_DB_1  the first enterprise company's own database. Each new
+	//                   dedicated database gets a binding here and a line in
+	//                   db/tenant-databases.json.
+	// Both are created with `npm run hyperdrive:create`, as the least-privilege
+	// stockroom_app role. Locally, `npm run dev` and the tests connect straight
+	// to Postgres, using CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>
+	// from the git-ignored .env file (never this file: it would hold the password).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "26569989ae7d4e14a1756f52912821db"
+		},
+		{
+			"binding": "DEDICATED_DB_1",
+			"id": "f7545760fbe54569b5c55af0c04a7593"
+		}
+	]
+}
