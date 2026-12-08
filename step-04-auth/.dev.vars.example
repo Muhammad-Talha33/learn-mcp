@@ -1,0 +1,11 @@
+# Local secrets and overrides for `wrangler dev` go in .dev.vars (never committed).
+# Copy this file to .dev.vars and fill it in.
+
+# Local dev runs on localhost, so tokens must be issued for it, not for the
+# deployed URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Signs cookies and OAuth state. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# In production set it with: npx wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-me-with-a-random-32-byte-value

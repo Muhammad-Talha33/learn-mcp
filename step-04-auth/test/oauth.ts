@@ -1,0 +1,136 @@
+import { env, exports } from "cloudflare:workers";
+
+// Gets a real access token the way Claude, ChatGPT or the MCP Inspector does:
+// register a client, send a signed-in user to /oauth2/authorize with PKCE,
+// accept on the consent step, then swap the code for a token. Running the
+// whole flow means the tests check the tokens the server really issues.
+
+const BASE = "http://localhost";
+const REDIRECT_URI = "http://localhost:6274/oauth/callback";
+
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("origin", BASE);
+  return exports.default.fetch(new Request(`${BASE}${path}`, { ...init, headers, redirect: "manual" }));
+}
+
+async function postJson(path: string, body: unknown, cookie?: string): Promise<Response> {
+  return call(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+
+function base64Url(bytes: ArrayBuffer | Uint8Array): string {
+  const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return btoa(String.fromCharCode(...array)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function expectOk(response: Response, step: string): Promise<Response> {
+  if (response.status >= 400) throw new Error(`${step}: HTTP ${response.status} ${await response.text()}`);
+  return response;
+}
+
+/** Signs a user up (or in, if they exist) and returns their session cookie. */
+export async function signIn(email: string, name = email.split("@")[0] ?? "Test user"): Promise<string> {
+  const password = "a-long-test-password";
+  let response = await postJson("/api/auth/sign-in/email", { email, password });
+  if (response.status !== 200) {
+    response = await expectOk(await postJson("/api/auth/sign-up/email", { email, password, name }), "sign-up");
+  }
+  const cookie = response.headers.get("set-cookie")?.split(";")[0];
+  if (!cookie) throw new Error("sign-in set no session cookie");
+  return cookie;
+}
+
+/** Where Better Auth's response says to go next: a Location header or a JSON { url }. */
+async function nextUrl(response: Response, step: string): Promise<URL> {
+  await expectOk(response, step);
+  const location = response.headers.get("location") ?? ((await response.json()) as { url?: string }).url;
+  if (!location) throw new Error(`${step}: no redirect`);
+  return new URL(location, BASE);
+}
+
+/** Runs the full OAuth flow for a session cookie and returns an access token. */
+export async function accessTokenFor(cookie: string): Promise<string> {
+  const registered = await expectOk(
+    await postJson("/api/auth/oauth2/register", {
+      client_name: "Vitest",
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    }),
+    "register",
+  );
+  const { client_id: clientId } = (await registered.json()) as { client_id: string };
+
+  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const authorize = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    scope: "openid profile email offline_access",
+    state: "test-state",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: `${BASE}/mcp`,
+  });
+  let next = await nextUrl(await call(`/api/auth/oauth2/authorize?${authorize}`, { headers: { cookie } }), "authorize");
+
+  // A first-time client goes to the consent page; accept as the user would.
+  if (next.pathname === "/consent") {
+    next = await nextUrl(
+      await postJson("/api/auth/oauth2/consent", { accept: true, oauth_query: next.search.slice(1) }, cookie),
+      "consent",
+    );
+  }
+  const code = next.searchParams.get("code");
+  if (!code) throw new Error(`no code in redirect: ${next}`);
+
+  const token = await expectOk(
+    await call("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource: `${BASE}/mcp`,
+      }),
+    }),
+    "token",
+  );
+  const { access_token: accessToken } = (await token.json()) as { access_token: string };
+  return accessToken;
+}
+
+/** Signs a user in and returns an access token for /mcp. */
+export async function connectAs(email: string): Promise<string> {
+  return accessTokenFor(await signIn(email));
+}
+
+/**
+ * Signs a user in as a plain member of an existing company and returns an
+ * access token for that company. Adds the membership straight to the test
+ * database (invitations need an email sender, which this step doesn't have),
+ * then makes it the session's active company, as a company picker would.
+ */
+export async function connectAsMemberOf(orgId: string, email: string): Promise<string> {
+  const cookie = await signIn(email);
+  const user = await env.AUTH_DB.prepare('SELECT "id" FROM "user" WHERE "email" = ?').bind(email).first<{ id: string }>();
+  if (!user) throw new Error(`no user ${email}`);
+  await env.AUTH_DB.prepare(
+    'INSERT INTO "member" ("id", "organizationId", "userId", "role", "createdAt") VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(crypto.randomUUID(), orgId, user.id, "member", new Date().toISOString())
+    .run();
+  await env.AUTH_DB.prepare('UPDATE "session" SET "activeOrganizationId" = ? WHERE "userId" = ?')
+    .bind(orgId, user.id)
+    .run();
+  return accessTokenFor(cookie);
+}
