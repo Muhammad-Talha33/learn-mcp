@@ -1,0 +1,65 @@
+# Step 8: the retrieval question set, on every change to the step.
+#
+# Runs npm run eval:retrieval with the deterministic test embedder against a
+# real Postgres with pgvector (a service container, not Neon), with every
+# migration applied and each question searched as the stockroom_app role with
+# the company set, exactly as the server searches. It fails if found-in-the-
+# top-three or correct abstentions drop below evals/baseline.json, or if any
+# search returns another company's rule.
+#
+# Needs no secrets: no Neon, no Cloudflare login, no Workers AI token. The
+# real model's scores are measured on your machine and recorded in NOTES.md.
+name: step-08 retrieval
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    services:
+      postgres:
+        # Postgres 17 with pgvector, like the Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The eval creates its own databases here and drops them when it ends.
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-throwaway@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The scripts are TypeScript run directly by Node (type stripping).
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      # wrangler types reads only wrangler.jsonc and .dev.vars.example: no login.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval eval (test embedder), checked against the baseline
+        run: npm run eval:retrieval -- --check
