@@ -1,0 +1,87 @@
+# Step 11: typecheck, the widget and skill builds, the retrieval eval and the
+# Durable Object tests, on every change to the step.
+#
+# Runs npm run eval:retrieval with the deterministic test embedder against a
+# real Postgres with pgvector (a service container, not Neon), with every
+# migration applied and each question searched as the stockroom_app role with
+# the company set, exactly as the server searches. It fails if found-in-the-
+# top-three or correct abstentions drop below evals/baseline.json, or if any
+# search returns another company's rule.
+#
+# Then runs the UserState Durable Object tests (test/user-state/) in the real
+# Workers runtime: the object on its own (naming, the exact rate limit under 30
+# simultaneous calls, the draft, the 24-hour alarm) and the draft and rate-limit
+# tools through /mcp with real tokens, against the same Postgres container
+# (local Hyperdrive connects straight to it as stockroom_app).
+#
+# Needs no secrets: no Neon, no Cloudflare login, no Workers AI token. The
+# real model's scores are measured on your machine and recorded in NOTES.md.
+name: step-11 CI
+
+on:
+  push:
+    paths:
+      - "step-11-durable-objects/**"
+      - ".github/workflows/step-11-ci.yml"
+  pull_request:
+    paths:
+      - "step-11-durable-objects/**"
+      - ".github/workflows/step-11-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: step-11-durable-objects
+    services:
+      postgres:
+        # Postgres 17 with pgvector, like the Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The eval creates its own databases here and drops them when it ends.
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-throwaway@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The scripts are TypeScript run directly by Node (type stripping).
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-11-durable-objects/package-lock.json
+      - run: npm ci
+      # The MCP Apps widgets (step 9): React bundled by Vite into one
+      # self-contained HTML file each, the ui:// resources the server serves.
+      # Fails if a widget doesn't compile or grows past its size budget.
+      - name: Build the widgets
+        run: npm run build:widgets
+      # Skills over MCP (step 10): bundles skills/<name>/** into the Worker as
+      # text, so skills/get and resources/read serve exactly what is committed.
+      # Fails if a skill folder has no SKILL.md.
+      - name: Build the skills
+        run: npm run build:skills
+      # wrangler types reads only wrangler.jsonc and .dev.vars.example: no login.
+      # Type-checks the Worker, the scripts, the tests and the widgets.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval eval (test embedder), checked against the baseline
+        run: npm run eval:retrieval -- --check
+      # Durable Objects (step 11). vitest.config.ts creates this run's
+      # databases on TEST_DATABASE_URL (the container above) and drops them at the end.
+      - name: Durable Object tests (UserState, draft tools, rate limit)
+        run: npx vitest run test/user-state
