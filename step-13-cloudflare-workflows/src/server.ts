@@ -1,0 +1,72 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerAccountTools } from "./account-tools";
+import { registerCompanyTools } from "./company-tools";
+import { registerDraftTools } from "./draft-tools";
+import { registerOrderTools } from "./order-tools";
+import { registerPlaybookTools } from "./playbook-tools";
+import { embedderFor } from "./embeddings";
+import { registerImportTools } from "./import-tools";
+import { registerReportTools } from "./report-tools";
+import { registerSalesTools } from "./sales-tools";
+import { registerSearchTools } from "./search-tools";
+import { registerSkills } from "./skills";
+import type { Tenant } from "./tenant";
+import { tenantData } from "./tenant-router";
+import { userStateFor } from "./user-state";
+import { registerWidgetResources } from "./widgets";
+import { writeLimit } from "./write-limit";
+
+// The factory passed to createMcpHandler. It runs once per request, so each
+// request gets its own McpServer and nothing leaks from one caller to another.
+// Keep it free of module-level state: anything that must outlive a request
+// belongs in a store (D1 for auth, Neon for business data, KV for caches, and
+// from step 11 the user's UserState Durable Object for their draft order and
+// write count), never in memory. Work too big for one call goes on a queue
+// (step 12) and is done by the same Worker's queue consumer, or, when it is one
+// job of ordered steps with a wait, is a Workflow run (step 13).
+//
+// `tenant` is the verified caller (company, user, current role and tier),
+// resolved once in index.ts from the access token and the database before this
+// runs. Every tool reads the caller from it, never from a tool argument. The
+// tenant router turns it into `data`, the only way tools reach the business
+// database, already pointed at the shared database or the company's own.
+export function createServer(env: Env, tenant: Tenant): McpServer {
+  const server = new McpServer({
+    name: "learn-mcp-step-13",
+    version: "1.0.0",
+  });
+
+  const data = tenantData(env, tenant);
+  // Per-user state (step 11): a stub for the caller's own UserState object,
+  // named org:<orgId>:user:<userId> from the verified tenant (src/user-state.ts).
+  // Making the stub sends nothing; the object is reached on the first call.
+  // Every write tool is wrapped in `limited`, which asks it to count the call
+  // first (src/write-limit.ts).
+  const userState = userStateFor(env, tenant);
+  const limited = writeLimit(() => userState.checkWriteLimit(), tenant);
+  registerAccountTools(server, env.AUTH_DB, tenant);
+  registerCompanyTools(server, env, data, tenant, limited);
+  registerSalesTools(server, data, tenant);
+  registerOrderTools(server, data, tenant, limited);
+  // The draft order, built over several calls and kept in UserState (step 11).
+  registerDraftTools(server, data, tenant, userState, limited);
+  // Bulk order imports (step 12): bulk_import_orders puts the rows on the
+  // ORDER_IMPORTS queue and answers at once; get_import_status reports back.
+  registerImportTools(server, env.ORDER_IMPORTS, data, tenant, limited);
+  // Year-end sales reports (step 13): start_sales_report starts a run of the
+  // SALES_REPORTS Workflow and answers at once; get_report_status follows it;
+  // approve_report (admins) sends the event its publish step waits for.
+  registerReportTools(server, env.SALES_REPORTS, data, tenant, limited);
+  // Search by meaning (step 8). The embedder is the real bge-m3 model, or the
+  // test embedder when EMBEDDER is "test" (src/embeddings.ts).
+  registerSearchTools(server, data, tenant, embedderFor(env), limited);
+  // MCP Apps (step 9): the ui:// screens that list_orders, get_sales_summary
+  // and open_order_form point at (src/widgets.ts).
+  registerWidgetResources(server);
+  // Skills over MCP (step 10): the shared monthly-sales-review skill for
+  // everyone and the company-playbook skill for the caller's company only
+  // (src/skills.ts), plus the playbook tools that also work without skills.
+  registerPlaybookTools(server, data, tenant, limited);
+  registerSkills(server, data, tenant);
+  return server;
+}
