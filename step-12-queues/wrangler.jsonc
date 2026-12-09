@@ -1,0 +1,150 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-12",
+	"main": "src/index.ts",
+	// The newest date the pinned Wrangler runtime supports (see NOTES.md). Node.js
+	// compatibility is on by default from 2026-08-04, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-04",
+	"observability": {
+		"enabled": true
+	},
+	// Not a secret: the public URL of this Worker. Better Auth uses it as the
+	// token issuer, and /mcp under it is the audience every token is bound to.
+	// For local dev, .dev.vars overrides it with http://localhost:8787.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-12.mtalha-dev.workers.dev",
+		// Which embedder turns text into vectors (src/embeddings.ts): workers-ai
+		// is the real bge-m3 model through the AI binding below. The tests set it
+		// to test, a deterministic embedder that needs no network.
+		"EMBEDDER": "workers-ai"
+	},
+
+	// Better Auth's database: users, sessions, companies, memberships, OAuth
+	// clients and signing keys, plus the tenant table (each company's tier and
+	// which database it uses). D1 holds auth and tenancy data only. Created in
+	// your own account with
+	//   npx wrangler d1 create learn-mcp-step-12-auth
+	// The id is an identifier, not a secret. Local dev and tests use a local D1.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-12-auth",
+			"database_id": "73a67b2e-0240-486d-8a11-4cc26d37cbfe",
+			"migrations_dir": "migrations"
+		}
+	],
+
+	// Per-company settings are cached here under company-scoped keys such as
+	// org:<orgId>:settings (src/tenant.ts builds every key). Neon stays the
+	// source of truth; the cache only saves a database round trip. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-12-cache
+	"kv_namespaces": [
+		{
+			"binding": "CACHE",
+			"id": "f9f7899999544e71a49c62470f695d6f"
+		}
+	],
+
+	// Sales data lives in Neon Postgres, reached only through Hyperdrive, with
+	// query caching off. The Worker holds no connection string: each binding
+	// hands it one per request. There is one binding per tenant database, and
+	// the tenant router (src/tenant-router.ts) is the only code that picks one:
+	//   HYPERDRIVE      the shared database, for every shared-tier company,
+	//                   kept apart by row-level security;
+	//   DEDICATED_DB_1  the first enterprise company's own database. Each new
+	//                   dedicated database gets a binding here and a line in
+	//                   db/tenant-databases.json.
+	// Both are created with `npm run hyperdrive:create`, as the least-privilege
+	// stockroom_app role. Locally, `npm run dev` and the tests connect straight
+	// to Postgres, using CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>
+	// from the git-ignored .env file (never this file: it would hold the password).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "da41b2ea2eb44859945b4606975e6688"
+		},
+		{
+			"binding": "DEDICATED_DB_1",
+			"id": "714f93706d484f24b39a04b8a7d090eb"
+		}
+	],
+
+	// Workers AI, for embeddings: @cf/baai/bge-m3 turns a question or a policy
+	// rule into 1,024 numbers (src/embeddings.ts). Search by meaning compares
+	// those numbers in Neon with pgvector. No id: the binding is the account's
+	// Workers AI, billed per use (see NOTES.md for the cost).
+	"ai": {
+		"binding": "AI"
+	},
+
+	// Per-user state (step 11): one UserState Durable Object for each person in
+	// each company, named org:<orgId>:user:<userId> by tenantObjectName() in
+	// src/tenant.ts from the verified token, never from tool input. It holds
+	// that person's draft order and their write-rate-limit log (src/user-state.ts).
+	// The class lives in this same Worker, which still serves /mcp statelessly:
+	// the object holds application state, not an MCP session. No id to create:
+	// Cloudflare makes each object the first time its name is used.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	// A new Durable Object class needs a migration, once. SQLite-backed storage
+	// is the recommended kind and the only kind on the Workers Free plan.
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+
+	// Background work (step 12): bulk order imports go through Cloudflare
+	// Queues. The step number is in both names so a later step, which copies
+	// this file, gets queues of its own: a queue has one consumer, and a shared
+	// name would let a later step take this step's messages. Created with
+	//   npx wrangler queues create learn-mcp-step-12-order-imports
+	//   npx wrangler queues create learn-mcp-step-12-order-imports-dlq
+	// Queues are on the Workers Free plan (10,000 operations a day; each
+	// message is about three: write, read, delete), with messages kept at most
+	// 24 hours there.
+	"queues": {
+		// The producer: bulk_import_orders sends each batch of about 50 rows
+		// here (src/import-tools.ts), wrapped in the tenant envelope.
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "learn-mcp-step-12-order-imports"
+			}
+		],
+		// The consumers: this same Worker's queue() handler (src/index.ts).
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-12-order-imports",
+				// Up to 5 messages (about 250 rows) per call, or whatever has
+				// arrived after 5 seconds, whichever comes first.
+				"max_batch_size": 5,
+				"max_batch_timeout": 5,
+				// A message that throws is tried 3 more times (the handler sets a
+				// growing delay: 10, 20, 40 seconds), then moved to the dead-letter
+				// queue instead of being lost.
+				"max_retries": 3,
+				"dead_letter_queue": "learn-mcp-step-12-order-imports-dlq",
+				// At most 2 copies of the consumer at once, so a big import can't
+				// open more Neon connections than the database is happy with.
+				"max_concurrency": 2
+			},
+			{
+				// The dead-letter consumer marks each message's rows failed, so an
+				// import whose batch ran out of retries still finishes.
+				"queue": "learn-mcp-step-12-order-imports-dlq",
+				"max_batch_size": 5,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			}
+		]
+	}
+}
