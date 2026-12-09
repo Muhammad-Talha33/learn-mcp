@@ -1,0 +1,9 @@
+{
+  "dedicated": [
+    {
+      "binding": "DEDICATED_DB_1",
+      "database": "stockroom_enterprise_1",
+      "hyperdrive": "learn-mcp-step-09-dedicated-1"
+    }
+  ]
+}
