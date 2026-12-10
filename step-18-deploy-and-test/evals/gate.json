@@ -1,0 +1,5 @@
+{
+  "about": "Step 18 release gate (npm run evals -- --part live --all-again --gate, run by CI before a production release). Part 2 runs the 24 read prompts live against staging. Step 17 passed 24 of 24, so any drop blocks the release. Lower minPassed only with a written reason in NOTES.md.",
+  "minPassed": 24,
+  "of": 24
+}

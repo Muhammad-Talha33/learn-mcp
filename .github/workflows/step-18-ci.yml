@@ -1,0 +1,262 @@
+# Step 18: CI/CD for the Stockroom MCP server.
+#
+#   every push or pull request that changes step-18-deploy-and-test/
+#     1. test             architecture check, typecheck, widget and skill
+#                         builds, retrieval eval, then the WHOLE test suite
+#                         (steps 07 to 17, the cross-tenant suite included)
+#                         against a throwaway Postgres in this job. No secrets.
+#   a push to main, after test passes
+#     2. deploy-staging   D1 migrations on staging, deploy learn-mcp-step-18-staging,
+#                         then the public smoke test against it.
+#     3. release-gate     WAITS FOR YOUR APPROVAL (GitHub environment
+#                         "production", you as required reviewer). Then, against
+#                         staging: the signed-in smoke test (the live
+#                         cross-tenant check) and the step 17 evals, part 2.
+#                         Only if both pass: D1 migrations on production, upload
+#                         a new production version and send it 10% of traffic.
+#     4. promote          WAITS FOR YOUR APPROVAL again, after you have watched
+#                         the 10% in the logs and traces (RELEASE.md). Then 100%.
+#                         To stop instead, reject it and roll back (RELEASE.md).
+#
+# The evals cost money, so they run only in release-gate, after you approve a
+# release: never on an ordinary push. Each run is about $0.30 and the script
+# refuses one estimated over $1, or one that could take step 18's total over $2.
+#
+# Secrets (added by you in GitHub, never in this file or in chat; NOTES.md):
+#   repository secrets   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   environment "production" secrets
+#                        ANTHROPIC_API_KEY, EVAL_MCP_CLIENT_ID,
+#                        EVAL_MCP_REFRESH_TOKEN (set by npm run evals:token -- --github),
+#                        EVAL_TOKEN_WRITER (a fine-grained token that may only
+#                        write this repository's secrets: it saves the rotated
+#                        refresh token back after each use)
+#   environment "production" variable
+#                        FOREIGN_ORDER_REF (an order ref that exists only in the
+#                        other staging company; not a secret)
+name: step-18 CI/CD
+
+on:
+  push:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        # Postgres 17 with pgvector, like the Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The tests create their own databases here and drop them at the end,
+      # as stockroom_owner, a non-superuser like Neon's owner (step below).
+      TEST_DATABASE_URL: postgresql://stockroom_owner:ci-only-owner@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      # Why a non-superuser owner, pg_signal_backend and pgvector in template1:
+      # see step-17-ci.yml. In short, Neon's owner isn't a superuser, so neither
+      # is this one, or the privilege tests would pass here and fail on Neon.
+      - name: Make a non-superuser owner role, like Neon's
+        env:
+          PGPASSWORD: ci-only-throwaway
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE stockroom_owner LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-owner';
+          GRANT pg_signal_backend TO stockroom_owner;
+          SQL
+          psql -h localhost -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector"
+      - run: npm ci
+      - name: Build the widgets
+        run: npm run build:widgets
+      - name: Build the skills
+        run: npm run build:skills
+      # wrangler types reads wrangler.jsonc (all three environments) and
+      # .dev.vars.example only: no login.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval eval (test embedder), checked against the baseline
+        run: npm run eval:retrieval -- --check
+      # Every test file, one at a time (vitest.config.ts): the step 07
+      # cross-tenant suite, the step 08 to 17 suites and the step 17
+      # observability and eval-set tests.
+      - name: The whole test suite
+        run: npx vitest run
+
+  deploy-staging:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One staging deploy at a time; a newer push waits for the older one.
+    concurrency:
+      group: step-18-staging
+      cancel-in-progress: false
+    # No protection rules: staging deploys on every green push to main.
+    environment:
+      name: staging
+      url: https://learn-mcp-step-18-staging.mtalha-dev.workers.dev/mcp
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Applies only migrations staging hasn't had yet (D1 keeps a list).
+      # Neon migrations are not run here: they need the owner's connection
+      # string, which never leaves your machine, and step 18 adds none.
+      - name: D1 migrations (staging)
+        run: npx wrangler d1 migrations apply learn-mcp-step-18-staging-auth --env staging --remote
+      - name: Deploy staging
+        run: npx wrangler deploy --env staging --tag "${GITHUB_SHA::8}" --message "CI deploy of ${GITHUB_SHA::8}"
+      - name: Smoke test (public checks)
+        run: npm run smoke -- staging
+
+  release-gate:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: step-18-production
+      cancel-in-progress: false
+    # Your approval is asked here, before any secret below is handed out and
+    # before a cent is spent on evals.
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.mtalha-dev.workers.dev/mcp
+    outputs:
+      new_version: ${{ steps.release.outputs.new_version }}
+      previous_version: ${{ steps.release.outputs.previous_version }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # The eval scripts read .dev.vars (as on your machine). This runner and
+      # the file are thrown away when the job ends. printf with %s writes each
+      # value as it is; the values are masked in the log by GitHub.
+      - name: Write the eval settings for this run
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MCP_CLIENT_ID: ${{ secrets.EVAL_MCP_CLIENT_ID }}
+          EVAL_MCP_REFRESH_TOKEN: ${{ secrets.EVAL_MCP_REFRESH_TOKEN }}
+        run: |
+          umask 077
+          {
+            printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY"
+            printf 'EVAL_MCP_CLIENT_ID=%s\n' "$EVAL_MCP_CLIENT_ID"
+            printf 'EVAL_MCP_REFRESH_TOKEN=%s\n' "$EVAL_MCP_REFRESH_TOKEN"
+          } > .dev.vars
+      # Signed in as the eval user on staging: tools/list, whoami, and another
+      # company's order answering not found (live cross-tenant check).
+      - name: Smoke test with sign-in, cross-tenant check (staging)
+        env:
+          FOREIGN_ORDER_REF: ${{ vars.FOREIGN_ORDER_REF }}
+        run: npm run smoke -- staging --signed-in
+      # Part 2 only: the 24 read prompts, live through the Claude API's MCP
+      # connector, against staging. Fails the job if fewer pass than
+      # evals/gate.json requires (24 of 24).
+      - name: Evals against staging (release gate)
+        run: npm run evals -- --part live --all-again --gate
+      # The server rotated the refresh token while it was used above, so the
+      # new one is saved back for the next release, pass or fail.
+      - name: Save the rotated eval token
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.EVAL_TOKEN_WRITER }}
+        run: |
+          if grep -q '^EVAL_MCP_REFRESH_TOKEN=' .dev.vars 2>/dev/null; then npm run evals:token:writeback; fi
+      # The cost ledger and results of this run, to copy into the repo
+      # (NOTES.md, Evals). Holds no key or token.
+      - name: Keep the eval results and cost
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-${{ github.sha }}
+          path: |
+            step-18-deploy-and-test/evals/cost-ledger.json
+            step-18-deploy-and-test/evals/connector-results.json
+            step-18-deploy-and-test/evals/results.md
+          if-no-files-found: ignore
+      - name: Remove the eval settings
+        if: always()
+        run: rm -f .dev.vars
+      - run: npm run build
+      - name: D1 migrations (production)
+        run: npx wrangler d1 migrations apply learn-mcp-step-18-auth --env production --remote
+      # Upload a new version and give it 10% of traffic; 90% stays on the
+      # version that was live.
+      - name: Upload and start the gradual release (10%)
+        id: release
+        run: npm run release -- start "${GITHUB_SHA::8}" "CI release of ${GITHUB_SHA::8}" 10
+      - name: Smoke test (production, public checks)
+        run: npm run smoke -- production
+
+  promote:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: step-18-production
+      cancel-in-progress: false
+    # A second approval: given only after you have watched the 10% release.
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.mtalha-dev.workers.dev/mcp
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Promote to 100%
+        run: npm run release -- promote "${{ needs.release-gate.outputs.new_version }}" "CI promote of ${GITHUB_SHA::8}"
+      - name: Smoke test (production, public checks)
+        run: npm run smoke -- production

@@ -1,0 +1,18 @@
+{
+  "about": "The retrieval question set. Six questions per company: five its policies answer (with the document and line that must come back in the top three) and one they don't (the search must abstain). Lines are lines of policies/<company>/<document>.md, counted from 1. The same question is asked of both companies where their rules differ, so a leak would show as the wrong rule.",
+  "questions": [
+    { "company": "chenab", "question": "Can I give a brand new customer 15% off their first order?", "expect": { "document": "discounts", "line": 4 } },
+    { "company": "chenab", "question": "Who has to sign off if I want to give a shop 20 percent off?", "expect": { "document": "discounts", "line": 3 } },
+    { "company": "chenab", "question": "A shop wants to send back a block of cheese we delivered. Is that allowed?", "expect": { "document": "returns", "line": 4 } },
+    { "company": "chenab", "question": "How long does a customer have to pay an invoice?", "expect": { "document": "credit-terms", "line": 2 } },
+    { "company": "chenab", "question": "What happens to a customer whose bill is two months late?", "expect": { "document": "credit-terms", "line": 6 } },
+    { "company": "chenab", "question": "Do our trucks deliver on Sundays?", "expect": "abstain" },
+
+    { "company": "potohar", "question": "Can I give a brand new customer 15% off their first order?", "expect": { "document": "discounts", "line": 3 } },
+    { "company": "potohar", "question": "Can I knock something off the price of cooking oil?", "expect": { "document": "discounts", "line": 5 } },
+    { "company": "potohar", "question": "How quickly does a customer get their money back after returning goods?", "expect": { "document": "returns", "line": 3 } },
+    { "company": "potohar", "question": "What is the most a customer can owe us on credit?", "expect": { "document": "credit-terms", "line": 4 } },
+    { "company": "potohar", "question": "Do we charge late fees on overdue invoices?", "expect": { "document": "credit-terms", "line": 6 } },
+    { "company": "potohar", "question": "Can warehouse staff work from home on Fridays?", "expect": "abstain" }
+  ]
+}
