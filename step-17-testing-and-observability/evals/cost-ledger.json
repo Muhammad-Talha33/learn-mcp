@@ -1,0 +1,157 @@
+{
+  "budgetUsd": 7,
+  "stopAtUsd": 5,
+  "totalUsd": 0.80546,
+  "runs": [
+    {
+      "at": "2026-12-10T18:34:28.626Z",
+      "model": "claude-opus-5-5",
+      "part": "choice",
+      "kind": "full",
+      "prompts": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "usage": {
+        "input": 2784,
+        "output": 2724,
+        "cacheWrite": 15840,
+        "cacheRead": 459360
+      },
+      "costUsd": 0.23669
+    },
+    {
+      "at": "2026-12-10T18:36:40.494Z",
+      "model": "claude-opus-5-5",
+      "part": "live",
+      "kind": "full",
+      "prompts": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24"
+      ],
+      "usage": {
+        "input": 4773,
+        "output": 4047,
+        "cacheWrite": 20484,
+        "cacheRead": 374490
+      },
+      "costUsd": 0.27735
+    },
+    {
+      "at": "2026-12-10T18:42:56.373Z",
+      "model": "claude-opus-5-5",
+      "part": "choice",
+      "kind": "partial",
+      "prompts": [
+        "E19",
+        "E20"
+      ],
+      "usage": {
+        "input": 190,
+        "output": 183,
+        "cacheWrite": 15969,
+        "cacheRead": 15969
+      },
+      "costUsd": 0.08746
+    },
+    {
+      "at": "2026-12-10T18:43:12.984Z",
+      "model": "claude-opus-5-5",
+      "part": "live",
+      "kind": "partial",
+      "prompts": [
+        "E19",
+        "E20"
+      ],
+      "usage": {
+        "input": 434,
+        "output": 783,
+        "cacheWrite": 9643,
+        "cacheRead": 25314
+      },
+      "costUsd": 0.07067
+    },
+    {
+      "at": "2026-12-10T18:51:41.389Z",
+      "model": "claude-opus-5-5",
+      "part": "choice",
+      "kind": "partial",
+      "prompts": [
+        "E18"
+      ],
+      "usage": {
+        "input": 91,
+        "output": 28,
+        "cacheWrite": 15969,
+        "cacheRead": 0
+      },
+      "costUsd": 0.08077
+    },
+    {
+      "at": "2026-12-10T18:51:48.147Z",
+      "model": "claude-opus-5-5",
+      "part": "live",
+      "kind": "partial",
+      "prompts": [
+        "E18"
+      ],
+      "usage": {
+        "input": 213,
+        "output": 190,
+        "cacheWrite": 9237,
+        "cacheRead": 8438
+      },
+      "costUsd": 0.05252
+    }
+  ]
+}

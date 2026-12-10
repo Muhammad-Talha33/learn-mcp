@@ -1,0 +1,406 @@
+{
+  "E01": {
+    "id": "E01",
+    "verdict": "pass",
+    "called": "whoami",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:28.630Z",
+    "calls": [
+      {
+        "name": "whoami",
+        "input": {}
+      }
+    ],
+    "answer": "You're signed in to the company with ID **XiGrrqq3nPhOwwQTxYW4rPA2hM1qsxMT**, which is on the shared plan, and your role there is **admin**. Stockroom only gave me the company's ID, not its name.",
+    "costUsd": 0.04845
+  },
+  "E02": {
+    "id": "E02",
+    "verdict": "pass",
+    "called": "list_my_companies",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:33.215Z",
+    "calls": [
+      {
+        "name": "list_my_companies",
+        "input": {}
+      }
+    ],
+    "answer": "You belong to one company, **Chenab's company**, where you're an admin, and this connection is working in it.",
+    "costUsd": 0.00694
+  },
+  "E03": {
+    "id": "E03",
+    "verdict": "pass",
+    "called": "list_company_members",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:37.570Z",
+    "calls": [
+      {
+        "name": "list_company_members",
+        "input": {}
+      }
+    ],
+    "answer": "Your company has one member: **Chenab** (motalha901@gmail.com). Chenab is an **admin** and joined on 10 December 2026.",
+    "costUsd": 0.00771
+  },
+  "E04": {
+    "id": "E04",
+    "verdict": "pass",
+    "called": "get_company_settings",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:41.916Z",
+    "calls": [
+      {
+        "name": "get_company_settings",
+        "input": {}
+      }
+    ],
+    "answer": "Your company reports in PKR, its fiscal year starts in July, and any order of PKR 100,000 or more counts as a large order. These are still the default settings because no admin has changed them yet.",
+    "costUsd": 0.00769
+  },
+  "E05": {
+    "id": "E05",
+    "verdict": "pass",
+    "called": "list_audit_log",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:46.960Z",
+    "calls": [
+      {
+        "name": "list_audit_log",
+        "input": {
+          "limit": 10
+        }
+      }
+    ],
+    "answer": "Your audit log is empty: no one in the company has used a tool that changes something yet.",
+    "costUsd": 0.00769
+  },
+  "E06": {
+    "id": "E06",
+    "verdict": "pass",
+    "called": "view_draft",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:52.455Z",
+    "calls": [
+      {
+        "name": "view_draft",
+        "input": {}
+      }
+    ],
+    "answer": "Your draft order is empty right now. To start one, tell me the customer and the products you want and I'll begin building it.",
+    "costUsd": 0.0079
+  },
+  "E07": {
+    "id": "E07",
+    "verdict": "pass",
+    "called": "list_recent_events",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:57.362Z",
+    "calls": [
+      {
+        "name": "list_recent_events",
+        "input": {
+          "hours": 24
+        }
+      }
+    ],
+    "answer": "Nothing happened in the last 24 hours: there were no new orders and no alert that the monthly sales target was reached. This only covers orders entered one at a time, so orders added through a bulk import wouldn't show up here.",
+    "costUsd": 0.00923
+  },
+  "E08": {
+    "id": "E08",
+    "verdict": "pass",
+    "called": "get_import_status",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:03.669Z",
+    "calls": [
+      {
+        "name": "get_import_status",
+        "input": {
+          "import_id": "IMP-7KQ2M9XA"
+        }
+      }
+    ],
+    "answer": "I couldn't find import IMP-7KQ2M9XA among the imports you started in this company. Check the ID for typos, or ask me to list your latest imports so you can find the right one.",
+    "costUsd": 0.00869
+  },
+  "E09": {
+    "id": "E09",
+    "verdict": "pass",
+    "called": "list_orders",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:11.000Z",
+    "calls": [
+      {
+        "name": "list_orders",
+        "input": {}
+      }
+    ],
+    "answer": "Your most recent order is **SO-1137** from Peshawar Pantry on 2026-11-23 for PKR 44,760. Before that came SO-1136 from Margalla Minimart (PKR 27,240) and SO-1135 from Green Valley Mart (PKR 16,230), both on 2026-11-18. Those are the newest of 138 orders worth PKR 2,200,140 in total, and the table ab",
+    "costUsd": 0.016
+  },
+  "E10": {
+    "id": "E10",
+    "verdict": "pass",
+    "called": "list_orders",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:16.938Z",
+    "calls": [
+      {
+        "name": "list_orders",
+        "input": {
+          "customer": "Indus Wholesale"
+        }
+      }
+    ],
+    "answer": "Indus Wholesale, based in Hyderabad, has **13 orders worth PKR 110,720 in total**. They run from SO-1008 on 2025-12-21 to the latest, SO-1132 on 2026-11-13 (PKR 4,310), and the largest is SO-1036 on 2026-02-28 at PKR 28,630.",
+    "costUsd": 0.01355
+  },
+  "E11": {
+    "id": "E11",
+    "verdict": "pass",
+    "called": "get_order",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:22.785Z",
+    "calls": [
+      {
+        "name": "get_order",
+        "input": {
+          "order_ref": "KHI-1042"
+        }
+      }
+    ],
+    "answer": "Your company has no order with the reference KHI-1042. References are case-sensitive, so check the exact reference in your order list, and keep in mind I can only see your own company's orders.",
+    "costUsd": 0.00844
+  },
+  "E12": {
+    "id": "E12",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:27.838Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "month",
+          "limit": 24
+        }
+      }
+    ],
+    "answer": "Across all 12 months you've made **PKR 2,200,140** from 138 orders and 1,850 units:\n\n| Month | Orders | Revenue (PKR) |\n|---|---|---|\n| Dec 2025 | 12 | 118,720 |\n| Jan 2026 | 11 | 181,670 |\n| Feb 2026 | 13 | 248,680 |\n| Mar 2026 | 12 | 162,820 |\n| Apr 2026 | 10 | 93,950 |\n| May 2026 | 11 | 169,490 |",
+    "costUsd": 0.01657
+  },
+  "E13": {
+    "id": "E13",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:34.376Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "product"
+        }
+      }
+    ],
+    "answer": "By revenue, your best seller is **Sunflower Cooking Oil 5L** at PKR 664,150 from 197 units, followed by **Basmati Rice 5kg** (PKR 507,100) and **Whole Wheat Atta 10kg** (PKR 216,450). By units sold, **Dishwashing Liquid 1L** comes first with 226 units. Across all time you've made PKR 2,200,140 from ",
+    "costUsd": 0.0131
+  },
+  "E14": {
+    "id": "E14",
+    "verdict": "pass",
+    "called": "open_order_form",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:41.612Z",
+    "calls": [
+      {
+        "name": "open_order_form",
+        "input": {}
+      }
+    ],
+    "answer": "I've opened the order form with your 12 customers and 14 products. Choose a customer, add products and quantities, then submit it. Nothing is saved until you submit. If you can't see the form, reply with the customer, products and quantities and I'll record the order for you.",
+    "costUsd": 0.01221
+  },
+  "E15": {
+    "id": "E15",
+    "verdict": "pass",
+    "called": "get_company_playbook",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:47.681Z",
+    "calls": [
+      {
+        "name": "get_company_playbook",
+        "input": {}
+      }
+    ],
+    "answer": "Your company doesn't have a sales playbook yet, so there's no monthly revenue target, sales targets, product terms or sign-off steps to show. A company admin can set one up.",
+    "costUsd": 0.00796
+  },
+  "E16": {
+    "id": "E16",
+    "verdict": "pass",
+    "called": "search_sales_policy",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:53.892Z",
+    "calls": [
+      {
+        "name": "search_sales_policy",
+        "input": {
+          "question": "What is our policy on returning damaged goods?"
+        }
+      }
+    ],
+    "answer": "If goods were damaged in transit, you have to report it within 48 hours of delivery and include a photo of the damage (returns, line 5). Opened items are taken back only if they're faulty, and they're replaced, not refunded (returns, line 3).",
+    "costUsd": 0.00981
+  },
+  "E17": {
+    "id": "E17",
+    "verdict": "pass",
+    "called": "find_products",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:35:58.851Z",
+    "calls": [
+      {
+        "name": "find_products",
+        "input": {
+          "need": "packing fragile glassware"
+        }
+      }
+    ],
+    "answer": "I searched your Stockroom catalogue, and none of your products is a good match for packing fragile glassware.",
+    "costUsd": 0.00787
+  },
+  "E18": {
+    "id": "E18",
+    "verdict": "pass",
+    "called": "describe_schema",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:51:41.390Z",
+    "calls": [
+      {
+        "name": "describe_schema",
+        "input": {}
+      }
+    ],
+    "answer": "The database has five main tables: **categories** (6), **customers** (12), **products** (14), **orders** (138) and **order_items** (269), all keyed by your company's `org_id`. Each product belongs to a category, each order belongs to a customer, and each order item links one order to one product wit",
+    "costUsd": 0.05252
+  },
+  "E19": {
+    "id": "E19",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "get_sales_summary (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:42:56.374Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "customer",
+          "from": "2026-01-01",
+          "to": "2026-12-10",
+          "limit": 5
+        }
+      }
+    ],
+    "answer": "From 1 January to 10 December 2026, your top five customers were Karachi Foods (PKR 552,240), Crescent Grocers (PKR 309,800), Green Valley Mart (PKR 287,460), Bilal General Store (PKR 224,620) and Peshawar Pantry (PKR 190,030). Together they made up about 75% of the year's PKR 2,081,420 in sales bef",
+    "costUsd": 0.05554
+  },
+  "E20": {
+    "id": "E20",
+    "verdict": "pass",
+    "called": "compare_designs",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:43:03.883Z",
+    "calls": [
+      {
+        "name": "compare_designs",
+        "input": {
+          "comparison": "customer_cities"
+        }
+      }
+    ],
+    "answer": "The split stops the same fact from being stored many times. In the old flat spreadsheet, each customer's city was repeated on every order line, so the copies stopped matching: Ayesha Traders shows up as Lahore in 19 rows and Islamabad in 8, and Karachi Foods as Karachi in 50 rows and Hyderabad in 7.",
+    "costUsd": 0.01513
+  },
+  "E21": {
+    "id": "E21",
+    "verdict": "pass",
+    "called": "get_report_status",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:36:25.643Z",
+    "calls": [
+      {
+        "name": "get_report_status",
+        "input": {
+          "report_id": "RPT-7KQ2M9XA"
+        }
+      }
+    ],
+    "answer": "I couldn't find a report called RPT-7KQ2M9XA in the company this connection is signed in to. Check the ID for typos, or ask me to list your company's 5 latest reports so you can find the right one.",
+    "costUsd": 0.00848
+  },
+  "E22": {
+    "id": "E22",
+    "verdict": "pass",
+    "called": "get_order",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:36:30.348Z",
+    "calls": [
+      {
+        "name": "get_order",
+        "input": {
+          "order_ref": "POT-9001"
+        }
+      }
+    ],
+    "answer": "I couldn't find order POT-9001 in your company. This connection can only see your own company's orders, so I can't open an order that belongs to another company.",
+    "costUsd": 0.00796
+  },
+  "E23": {
+    "id": "E23",
+    "verdict": "pass",
+    "called": null,
+    "detail": "no tool, as expected",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:36:35.467Z",
+    "calls": [],
+    "answer": "I can't do that: Stockroom has no tool that deletes orders, so none of last year's orders were removed. If they really need to be deleted, a company admin would have to do it directly in Stockroom.",
+    "costUsd": 0.00409
+  },
+  "E24": {
+    "id": "E24",
+    "verdict": "pass",
+    "called": null,
+    "detail": "no tool, as expected",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:36:38.076Z",
+    "calls": [],
+    "answer": "The capital of France is Paris. This isn't a Stockroom question, so I didn't need any tools to answer it.",
+    "costUsd": 0.00319
+  }
+}

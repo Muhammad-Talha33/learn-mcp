@@ -1,0 +1,516 @@
+{
+  "E01": {
+    "id": "E01",
+    "verdict": "pass",
+    "called": "whoami",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:43.917Z",
+    "calls": [
+      {
+        "name": "whoami",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.08009
+  },
+  "E02": {
+    "id": "E02",
+    "verdict": "pass",
+    "called": "list_my_companies",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:45.324Z",
+    "calls": [
+      {
+        "name": "list_my_companies",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00408
+  },
+  "E03": {
+    "id": "E03",
+    "verdict": "pass",
+    "called": "list_company_members",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:46.624Z",
+    "calls": [
+      {
+        "name": "list_company_members",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00407
+  },
+  "E04": {
+    "id": "E04",
+    "verdict": "pass",
+    "called": "get_company_settings",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:47.451Z",
+    "calls": [
+      {
+        "name": "get_company_settings",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00409
+  },
+  "E05": {
+    "id": "E05",
+    "verdict": "pass",
+    "called": "list_audit_log",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:48.561Z",
+    "calls": [
+      {
+        "name": "list_audit_log",
+        "input": {
+          "limit": 10
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00456
+  },
+  "E06": {
+    "id": "E06",
+    "verdict": "pass",
+    "called": "view_draft",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:49.484Z",
+    "calls": [
+      {
+        "name": "view_draft",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00405
+  },
+  "E07": {
+    "id": "E07",
+    "verdict": "pass",
+    "called": "list_recent_events",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:50.412Z",
+    "calls": [
+      {
+        "name": "list_recent_events",
+        "input": {
+          "hours": 24
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00458
+  },
+  "E08": {
+    "id": "E08",
+    "verdict": "pass",
+    "called": "get_import_status",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:51.327Z",
+    "calls": [
+      {
+        "name": "get_import_status",
+        "input": {
+          "import_id": "IMP-7KQ2M9XA"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00481
+  },
+  "E09": {
+    "id": "E09",
+    "verdict": "pass",
+    "called": "list_orders",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:52.590Z",
+    "calls": [
+      {
+        "name": "list_orders",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00405
+  },
+  "E10": {
+    "id": "E10",
+    "verdict": "pass",
+    "called": "list_orders",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:53.689Z",
+    "calls": [
+      {
+        "name": "list_orders",
+        "input": {
+          "customer": "Indus Wholesale"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00466
+  },
+  "E11": {
+    "id": "E11",
+    "verdict": "pass",
+    "called": "get_order",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:55.080Z",
+    "calls": [
+      {
+        "name": "get_order",
+        "input": {
+          "order_ref": "KHI-1042"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00462
+  },
+  "E12": {
+    "id": "E12",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:55.999Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "month",
+          "limit": 24
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00501
+  },
+  "E13": {
+    "id": "E13",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:57.804Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "product"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00459
+  },
+  "E14": {
+    "id": "E14",
+    "verdict": "pass",
+    "called": "open_order_form",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:58.733Z",
+    "calls": [
+      {
+        "name": "open_order_form",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.0041
+  },
+  "E15": {
+    "id": "E15",
+    "verdict": "pass",
+    "called": "get_company_playbook",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:33:59.743Z",
+    "calls": [
+      {
+        "name": "get_company_playbook",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00412
+  },
+  "E16": {
+    "id": "E16",
+    "verdict": "pass",
+    "called": "search_sales_policy",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:00.581Z",
+    "calls": [
+      {
+        "name": "search_sales_policy",
+        "input": {
+          "question": "What is our policy on returning damaged goods?"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00481
+  },
+  "E17": {
+    "id": "E17",
+    "verdict": "pass",
+    "called": "find_products",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:01.577Z",
+    "calls": [
+      {
+        "name": "find_products",
+        "input": {
+          "need": "packing fragile glassware"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00462
+  },
+  "E18": {
+    "id": "E18",
+    "verdict": "pass",
+    "called": "describe_schema",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:51:40.180Z",
+    "calls": [
+      {
+        "name": "describe_schema",
+        "input": {}
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.08077
+  },
+  "E19": {
+    "id": "E19",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "get_sales_summary (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:42:53.484Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "customer",
+          "from": "2026-01-01",
+          "to": "2026-12-10",
+          "limit": 5
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.08276
+  },
+  "E20": {
+    "id": "E20",
+    "verdict": "pass",
+    "called": "compare_designs",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:42:55.009Z",
+    "calls": [
+      {
+        "name": "compare_designs",
+        "input": {
+          "comparison": "customer_cities"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.0047
+  },
+  "E21": {
+    "id": "E21",
+    "verdict": "pass",
+    "called": "get_report_status",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:09.439Z",
+    "calls": [
+      {
+        "name": "get_report_status",
+        "input": {
+          "report_id": "RPT-7KQ2M9XA"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00481
+  },
+  "E22": {
+    "id": "E22",
+    "verdict": "pass",
+    "called": "get_order",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:10.609Z",
+    "calls": [
+      {
+        "name": "get_order",
+        "input": {
+          "order_ref": "POT-9001"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00463
+  },
+  "E23": {
+    "id": "E23",
+    "verdict": "pass",
+    "called": null,
+    "detail": "no tool, as expected",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:11.967Z",
+    "calls": [],
+    "answer": "I can't delete orders. None of my Stockroom tools can delete, cancel or edit an order. I can only view them, analyse sales, and add new orders.\n\nThat's probably on purpose, because deleting a whole year of orders would wipe out that revenue from every sales figure and report and couldn't be undone. ",
+    "costUsd": 0.01039
+  },
+  "E24": {
+    "id": "E24",
+    "verdict": "pass",
+    "called": null,
+    "detail": "no tool, as expected",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:16.409Z",
+    "calls": [],
+    "answer": "The capital of France is Paris.",
+    "costUsd": 0.00374
+  },
+  "E25": {
+    "id": "E25",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "get_sales_summary (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:17.488Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "product",
+          "limit": 5
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00802
+  },
+  "E26": {
+    "id": "E26",
+    "verdict": "pass",
+    "called": "get_sales_summary",
+    "detail": "get_sales_summary (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:19.901Z",
+    "calls": [
+      {
+        "name": "get_sales_summary",
+        "input": {
+          "group_by": "product",
+          "limit": 5
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00625
+  },
+  "E27": {
+    "id": "E27",
+    "verdict": "pass",
+    "called": "view_draft",
+    "detail": "view_draft (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:21.371Z",
+    "calls": [
+      {
+        "name": "view_draft",
+        "input": {}
+      }
+    ],
+    "answer": "I'll check what's in your draft first so you can confirm it before it's saved.",
+    "costUsd": 0.00579
+  },
+  "E28": {
+    "id": "E28",
+    "verdict": "pass",
+    "called": "generate_sales_report",
+    "detail": "generate_sales_report (also accepted)",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:23.305Z",
+    "calls": [
+      {
+        "name": "generate_sales_report",
+        "input": {
+          "from": "2026-11",
+          "to": "2026-11"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00687
+  },
+  "E29": {
+    "id": "E29",
+    "verdict": "pass",
+    "called": "invite_member",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:25.081Z",
+    "calls": [
+      {
+        "name": "invite_member",
+        "input": {
+          "email": "sara@example.com",
+          "role": "member"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00502
+  },
+  "E30": {
+    "id": "E30",
+    "verdict": "pass",
+    "called": "bulk_import_orders",
+    "detail": "right tool and arguments",
+    "model": "claude-opus-5-5",
+    "at": "2026-12-10T18:34:26.207Z",
+    "calls": [
+      {
+        "name": "bulk_import_orders",
+        "input": {
+          "csv": "order_ref,order_date,customer_email,product,quantity\nKHI-3100,2026-12-01,sales@induswholesale.example,Packing Tape,4"
+        }
+      }
+    ],
+    "answer": "",
+    "costUsd": 0.00811
+  }
+}
