@@ -1,0 +1,122 @@
+# Step 15: typecheck, the widget and skill builds, the retrieval eval, and
+# the Events tests, on every change to the step.
+#
+# Runs npm run eval:retrieval with the deterministic test embedder against a
+# real Postgres with pgvector (a service container, not Neon), with every
+# migration applied and each question searched as the stockroom_app role with
+# the company set, exactly as the server searches.
+#
+# Then runs the Events tests (test/events/) in the real Workers runtime: an
+# order and its order.created event are written in one transaction (a failed
+# order records nothing), sales.threshold_reached is recorded once per month
+# and target, events/poll and events/stream return each company's own events
+# in order, webhook URLs that are not https or that resolve to a private
+# address are refused, deliveries are signed (Standard Webhooks) and a
+# duplicate delivery is ignored, a removed member's subscriptions stop at
+# once, and one company never receives another's events, the enterprise
+# company on its own database included. The internet (DNS over HTTPS and the
+# webhook receivers) is stubbed, so nothing leaves the job.
+# Then the Tasks tests from step 14, step 13's report Workflow tests, the
+# queue tests from step 12, the cross-tenant suite, the data matrix (row-level
+# security on every business table, the three event tables included) and the
+# query check. All use the same Postgres container (local Hyperdrive connects
+# straight to it as stockroom_app).
+#
+# Needs no secrets: no Neon, no Cloudflare login, no Workers AI token. The
+# real model's scores are measured on your machine and recorded in NOTES.md.
+name: step-15 CI
+
+on:
+  push:
+    paths:
+      - "step-15-events/**"
+      - ".github/workflows/step-15-ci.yml"
+  pull_request:
+    paths:
+      - "step-15-events/**"
+      - ".github/workflows/step-15-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: step-15-events
+    services:
+      postgres:
+        # Postgres 17 with pgvector, like the Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The eval and the tests create their own databases here and drop them
+      # when they end. They connect as stockroom_owner, a non-superuser made in
+      # the step below, not as postgres: see that step for why.
+      TEST_DATABASE_URL: postgresql://stockroom_owner:ci-only-owner@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The scripts are TypeScript run directly by Node (type stripping).
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-15-events/package-lock.json
+      # On Neon the migrations and tests run as neondb_owner, which is not a
+      # superuser. A superuser ignores privileges, so as postgres the data
+      # matrix's check that the owner can't TRUNCATE a business table would
+      # fail here while passing on Neon. So CI makes an owner like Neon's:
+      #   - stockroom_owner: LOGIN, CREATEDB, CREATEROLE, not a superuser and
+      #     no BYPASSRLS. It creates the test databases and, through the
+      #     migrations, the stockroom_app role, as neondb_owner does.
+      #   - pg_signal_backend, so DROP DATABASE ... WITH (FORCE) at the end of
+      #     a run can close stockroom_app's leftover connections (Neon's
+      #     owner can too). It grants no access to any table.
+      #   - pgvector created in template1 by postgres, so every new database
+      #     already has it, owned by an admin role as on Neon (where Neon's
+      #     own role owns it). A non-superuser can't create the extension
+      #     itself, because pgvector isn't marked trusted; the migration's
+      #     CREATE EXTENSION IF NOT EXISTS then does nothing.
+      - name: Make a non-superuser owner role, like Neon's
+        env:
+          PGPASSWORD: ci-only-throwaway
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE stockroom_owner LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-owner';
+          GRANT pg_signal_backend TO stockroom_owner;
+          SQL
+          psql -h localhost -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector"
+      - run: npm ci
+      # The MCP Apps widgets (step 9): React bundled by Vite into one
+      # self-contained HTML file each, the ui:// resources the server serves.
+      # Fails if a widget doesn't compile or grows past its size budget.
+      - name: Build the widgets
+        run: npm run build:widgets
+      # Skills over MCP (step 10): bundles skills/<name>/** into the Worker as
+      # text, so skills/get and resources/read serve exactly what is committed.
+      # Fails if a skill folder has no SKILL.md.
+      - name: Build the skills
+        run: npm run build:skills
+      # wrangler types reads only wrangler.jsonc and .dev.vars.example: no login.
+      # Type-checks the Worker, the scripts, the tests and the widgets.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval eval (test embedder), checked against the baseline
+        run: npm run eval:retrieval -- --check
+      # Events (step 15), Tasks (step 14), Workflows (step 13) and queues (step 12).
+      # vitest.config.ts creates this run's databases on TEST_DATABASE_URL (the
+      # container above) and drops them at the end.
+      - name: Events, Tasks, Workflow and queue tests, cross-tenant, the schema, the data matrix and the query check
+        run: npx vitest run test/events test/tasks test/workflows test/queues test/tenancy/cross-tenant.test.ts test/schema.test.ts test/data-matrix.test.ts test/query-check.test.ts

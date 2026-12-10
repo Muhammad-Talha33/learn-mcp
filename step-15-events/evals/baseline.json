@@ -1,0 +1,5 @@
+{
+  "about": "The scores npm run eval:retrieval -- --check must not drop below, per embedder: found is answerable questions whose expected rule came back in the top three (of 10), abstained is off-topic questions that abstained (of 2). Raise a number when a change improves it; never lower one to make a build pass.",
+  "test": { "found": 6, "abstained": 2 },
+  "workers-ai": { "found": 10, "abstained": 2 }
+}
