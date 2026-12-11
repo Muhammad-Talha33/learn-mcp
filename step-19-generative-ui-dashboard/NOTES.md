@@ -64,7 +64,7 @@
   - Every panel and forecast month holds the caller's own figures only, and they add up exactly to the caller's own rows.
   - No result holds a company or user id.
   - Smuggled ids are refused.
-- CI: _the run link goes here after the commit._
+- CI: green on commit 751d6e2, https://github.com/Muhammad-Talha33/learn-mcp/actions/runs/48726477296. The first run (on bbceb72) failed one test: `test/evals/evals.test.ts` "covers every read-only tool at least once", because `show_dashboard` and `get_sales_forecast` had no prompt in `evals/prompts.json`. I replaced E09 and E13 with a dashboard prompt and a forecast prompt, and the next run passed.
 - Live test companies, set up on 2026-12-11 on the deployed Worker:
   - Chenab Traders `Sc4sNdod53P5RAYbD7xEZwf5F7OXopuV`, shared tier: 138 orders in `neondb`, the chenab policies (15 rules), 13 products embedded.
   - Potohar Supplies `EGvF1RVc0aXKcUsugkKTUBXcKHWmOaQj`, enterprise tier on `DEDICATED_DB_1`: 138 orders in `stockroom_enterprise_1` and none in the shared database, the potohar policies, 13 products embedded.
