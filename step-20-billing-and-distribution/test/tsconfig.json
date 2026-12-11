@@ -1,0 +1,9 @@
+{
+  // Tests get their own tsconfig so the test-only types (cloudflare:test,
+  // cloudflare:workers exports) never leak into the Worker's own code.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/vitest-plugin/types", "node"]
+  },
+  "include": ["./**/*.ts", "../.cloudflare/types"]
+}

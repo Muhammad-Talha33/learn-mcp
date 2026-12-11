@@ -1,0 +1,46 @@
+# Local secrets and overrides for the Worker under `cf dev` go in .dev.vars
+# (never committed). Copy this file to .dev.vars and fill it in.
+#
+# From step 6 the Worker holds no database connection string at all: it reaches
+# Neon through the HYPERDRIVE binding. Connection strings for the scripts and
+# for local Hyperdrive live in .env instead (see .env.example), so they never
+# become Worker variables.
+
+# Local dev runs on localhost, so tokens must be issued for it, not for the
+# deployed URLs in environments.ts.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Signs cookies and OAuth state. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# On learn-mcp-step-20 npm run deploy:first sets it; to rotate it later run
+#   npx cf workers secrets update BETTER_AUTH_SECRET --worker learn-mcp-step-20
+BETTER_AUTH_SECRET=replace-me-with-a-random-32-byte-value
+
+# Step 16: the HMAC key that seals confirmation state (src/confirm.ts). At
+# least 32 bytes. Generate it the same way as BETTER_AUTH_SECRET, and keep it
+# different from it. On learn-mcp-step-20 (to rotate it):
+#   npx cf workers secrets update CONFIRMATION_SECRET --worker learn-mcp-step-20
+# Rotating it cancels every confirmation in flight (they last 5 minutes); see
+# SECURITY.md, "Rotating secrets".
+CONFIRMATION_SECRET=replace-me-with-another-random-32-byte-value
+
+# Step 17 evals and npm run smoke -- --signed-in, against learn-mcp-step-20
+# (step 19 runs them only if you approve the cost). Written by npm run evals:token, never typed or pasted:
+#   EVAL_MCP_CLIENT_ID, EVAL_MCP_TOKEN, EVAL_MCP_REFRESH_TOKEN
+# Your Claude API key for local eval runs (CI has its own GitHub secret):
+#   ANTHROPIC_API_KEY=
+# An order ref that exists only in ANOTHER company on the server (not a secret),
+# for the live cross-tenant check:
+#   FOREIGN_ORDER_REF=
+
+
+# Step 20: Stripe, TEST MODE ONLY. Local dev doesn't need real values: leave
+# these placeholders and the billing tests sign their own events with a fake
+# secret. For the deployed Worker, run these in your own terminal and paste the
+# value at the prompt (never into a chat or a file git tracks):
+#   npx cf workers secrets update STRIPE_SECRET_KEY --worker learn-mcp-step-20
+#   npx cf workers secrets update STRIPE_WEBHOOK_SECRET --worker learn-mcp-step-20
+# Use a restricted test key (rk_test_..., Checkout Sessions: write) and the
+# webhook endpoint's signing secret (whsec_...).
+STRIPE_SECRET_KEY=rk_test_replace-me
+STRIPE_WEBHOOK_SECRET=whsec_replace-me

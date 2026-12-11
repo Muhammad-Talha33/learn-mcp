@@ -1,0 +1,19 @@
+{
+  // The widgets run in the browser (the host's sandboxed iframe), not in the
+  // Worker, so they get their own settings: DOM types and React's JSX. Vite
+  // bundles them (scripts/build-widgets.ts); tsc only type-checks.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["./**/*.ts", "./**/*.tsx"]
+}

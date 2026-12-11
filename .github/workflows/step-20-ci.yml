@@ -1,0 +1,95 @@
+# Step 20: CI for the Stockroom MCP server (tests only).
+#
+#   every push or pull request that changes step-20-billing-and-distribution/
+#     test   architecture check (rule 12: the billing boundary), typecheck,
+#            widget and skill builds, retrieval eval, then the WHOLE test suite
+#            (steps 07 to 20, the cross-tenant suite and the billing tests
+#            included) against a throwaway Postgres in this job.
+#
+# No secrets, no deploy, no release gate and no evals. No Stripe either: the
+# billing tests stub Stripe's API and sign their own webhook events with a
+# fake signing secret (test/billing/), so nothing here can reach Stripe.
+# Step 20 is one Worker (learn-mcp-step-20), deployed by hand after review.
+name: step-20 CI
+
+on:
+  push:
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+  pull_request:
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-20-billing-and-distribution
+
+env:
+  # cf sends no usage telemetry from CI.
+  CF_SEND_TELEMETRY: "false"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        # Postgres 17 with pgvector, like the Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The tests create their own databases here and drop them at the end,
+      # as stockroom_owner, a non-superuser like Neon's owner (step below).
+      TEST_DATABASE_URL: postgresql://stockroom_owner:ci-only-owner@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-20-billing-and-distribution/package-lock.json
+      # Why a non-superuser owner, pg_signal_backend and pgvector in template1:
+      # see step-17-ci.yml. In short, Neon's owner isn't a superuser, so neither
+      # is this one, or the privilege tests would pass here and fail on Neon.
+      - name: Make a non-superuser owner role, like Neon's
+        env:
+          PGPASSWORD: ci-only-throwaway
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE stockroom_owner LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-owner';
+          GRANT pg_signal_backend TO stockroom_owner;
+          SQL
+          psql -h localhost -U postgres -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector"
+      - run: npm ci
+      - name: Build the widgets
+        run: npm run build:widgets
+      - name: Build the skills
+        run: npm run build:skills
+      # cf workers types reads cloudflare.config.ts only: no login.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval eval (test embedder), checked against the baseline
+        run: npm run eval:retrieval -- --check
+      # Every test file, one at a time (vitest.config.ts): the step 07
+      # cross-tenant suite, the step 08 to 18 suites, the step 19 dashboard
+      # tests, the step 20 billing tests and the step 17 observability and
+      # eval-set tests.
+      - name: The whole test suite
+        run: npx vitest run

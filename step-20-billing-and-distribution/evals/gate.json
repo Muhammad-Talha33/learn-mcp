@@ -1,0 +1,5 @@
+{
+  "about": "Kept from step 18 for reference. Step 19 has no release gate: CI runs only the test job, and evals are run by hand (evals/dashboard-prompts.md). Lower minPassed only with a written reason in NOTES.md.",
+  "minPassed": 24,
+  "of": 24
+}

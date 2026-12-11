@@ -1,0 +1,91 @@
+/*
+ * Shared widget styles. Colours and fonts come from the host's CSS variables
+ * (the MCP Apps standard names, applied by applyHostStyleVariables), with our
+ * own fallbacks for hosts that send none. light-dark() picks the fallback for
+ * the current theme, which applyDocumentTheme sets from the host.
+ * The background stays transparent so the widget sits in the host's own card.
+ */
+:root {
+  color-scheme: light dark;
+  --sr-text: var(--color-text-primary, light-dark(#1f2328, #e6e7e9));
+  --sr-muted: var(--color-text-secondary, light-dark(#5b636e, #a3a9b2));
+  --sr-border: var(--color-border-primary, light-dark(#d9dde3, #3a3f47));
+  --sr-surface: var(--color-background-secondary, light-dark(#f4f5f7, #23262b));
+  --sr-accent: var(--color-text-info, light-dark(#1f6feb, #6ea8fe));
+  --sr-danger: var(--color-text-danger, light-dark(#b42318, #ff8a80));
+  --sr-success: var(--color-text-success, light-dark(#1a7f37, #6fdc8c));
+  --sr-radius: var(--border-radius-md, 8px);
+  --sr-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+html, body {
+  margin: 0;
+  background: transparent;
+  color: var(--sr-text);
+  font: 14px/1.45 var(--sr-font);
+}
+#root { padding: 12px; }
+
+h1 { font-size: 15px; margin: 0 0 4px; }
+.sub { color: var(--sr-muted); font-size: 12px; margin: 0 0 10px; }
+.muted { color: var(--sr-muted); }
+.error { color: var(--sr-danger); }
+.ok { color: var(--sr-success); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.scroll { overflow-x: auto; max-height: 420px; overflow-y: auto; border: 1px solid var(--sr-border); border-radius: var(--sr-radius); }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--sr-border); text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--sr-surface); font-weight: 600; font-size: 12px; }
+tbody tr:last-child td { border-bottom: 0; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.clickable:focus-visible td { background: var(--sr-surface); }
+tr.detail td { background: var(--sr-surface); font-size: 13px; }
+
+button, select, input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--sr-border);
+  border-radius: var(--sr-radius);
+  padding: 5px 10px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: var(--sr-surface); }
+button:disabled { opacity: 0.55; cursor: default; }
+button.primary { border-color: var(--sr-accent); color: var(--sr-accent); font-weight: 600; }
+button[aria-pressed="true"] { background: var(--sr-surface); border-color: var(--sr-accent); }
+select, input { min-width: 0; }
+:focus-visible { outline: 2px solid var(--sr-accent); outline-offset: 1px; }
+
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.grow { flex: 1 1 180px; }
+label { display: block; font-size: 12px; color: var(--sr-muted); margin-bottom: 2px; }
+.card { border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: 10px; margin-top: 10px; }
+
+/* Step 19: the widget library's parts (widgets/lib). */
+:root {
+  --sr-second: var(--color-text-warning, light-dark(#9a6700, #e3b341));
+}
+h2 { font-size: 14px; margin: 0 0 4px; }
+h3 { font-size: 13px; margin: 8px 0 2px; }
+.panel { margin-top: 14px; }
+.screen > .panel:first-of-type { margin-top: 8px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.kpi { border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: 8px 10px; }
+.kpi-label { font-size: 12px; color: var(--sr-muted); }
+.kpi-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta { font-size: 12px; }
+.delta.up { color: var(--sr-success); }
+.delta.down { color: var(--sr-danger); }
+.delta.flat { color: var(--sr-muted); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--sr-muted); margin: 4px 0; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.report ul { margin: 2px 0 6px; padding-left: 18px; }
+
+/* Step 20: the plan screen's usage bar. */
+.usage-bar { height: 8px; border-radius: 4px; background: var(--sr-surface); border: 1px solid var(--sr-border); margin: 10px 0 4px; overflow: hidden; }
+.usage-fill { height: 100%; background: var(--sr-accent); }
+.usage-fill.high { background: var(--sr-danger); }

@@ -1,0 +1,106 @@
+import { DEPLOYED } from "../environments.ts";
+import { readDevVars } from "./dev-vars.ts";
+import { refreshEvalToken } from "./eval-token.ts";
+import { mcpRequest } from "./mcp-request.ts";
+
+// npm run smoke [-- --signed-in]
+//
+// Step 18's quick check that a deployed server really works, run by hand
+// after each step 19 deploy of learn-mcp-step-20. It needs no secret for the
+// public checks:
+//   1. the protected-resource metadata answers 200 and names this /mcp URL;
+//   2. /mcp without a token answers 401 (the server asks for sign-in);
+//   3. /mcp from another web origin answers 403 (step 16's Origin check);
+//   4. /mcp with a made-up token answers 401.
+//
+// With --signed-in it also
+// signs in as the eval test user with the read-only token from .dev.vars and
+// checks the real path, tenant isolation included:
+//   5. tools/list returns the tools;
+//   6. whoami answers, for the eval company;
+//   7. get_order for FOREIGN_ORDER_REF, an order that exists only in ANOTHER
+//      company, answers not found: another company's order must look exactly
+//      like no order (the cross-tenant rule, live).
+// Nothing it prints holds a token or a secret.
+
+const signedIn = process.argv.includes("--signed-in");
+const target = DEPLOYED.worker;
+const origin = new URL(DEPLOYED.url).origin;
+let failures = 0;
+function check(name: string, ok: boolean, detail = ""): void {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` (${detail})` : ""}`);
+  if (!ok) failures += 1;
+}
+
+// Headers and body as a real client sends them, Mcp-Name included for
+// tools/call (scripts/mcp-request.ts).
+function rpc(method: string, params: Record<string, unknown>, headers: Record<string, string>): Promise<Response> {
+  const request = mcpRequest(method, params, "stockroom-smoke");
+  return fetch(`${origin}/mcp`, { method: "POST", headers: { ...request.headers, ...headers }, body: request.body });
+}
+
+/** The JSON-RPC result, from a JSON body or one SSE event. */
+async function resultOf<T>(res: Response): Promise<T | undefined> {
+  const text = await res.text();
+  const json = text.trimStart().startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5);
+  try {
+    return (JSON.parse(json) as { result?: T }).result;
+  } catch {
+    return undefined;
+  }
+}
+
+console.log(`Smoke test: ${origin}/mcp (${target})`);
+
+const meta = await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`);
+const resource = meta.ok ? ((await meta.json()) as { resource?: string }).resource : undefined;
+check("resource metadata", meta.ok && resource === `${origin}/mcp`, `${meta.status}`);
+
+const noToken = await rpc("tools/list", {}, {});
+check("no token is refused", noToken.status === 401, `${noToken.status}`);
+
+const otherOrigin = await rpc("tools/list", {}, { origin: "https://attacker.example", authorization: "Bearer not-a-real-token" });
+check("another web origin is refused", otherOrigin.status === 403, `${otherOrigin.status}`);
+
+const madeUp = await rpc("tools/list", {}, { authorization: "Bearer not-a-real-token" });
+check("a made-up token is refused", madeUp.status === 401, `${madeUp.status}`);
+
+if (signedIn) {
+  const foreignRef = process.env.FOREIGN_ORDER_REF ?? readDevVars().get("FOREIGN_ORDER_REF");
+  if (!foreignRef) throw new Error("Set FOREIGN_ORDER_REF: an order ref that exists only in ANOTHER company on this server.");
+  const token = await refreshEvalToken();
+  const auth = { authorization: `Bearer ${token}` };
+
+  const list = await rpc("tools/list", {}, auth);
+  const tools = (await resultOf<{ tools: { name: string }[] }>(list))?.tools ?? [];
+  check("tools/list as the eval user", list.ok && tools.length > 0, `${tools.length} tools`);
+
+  const who = await rpc("tools/call", { name: "whoami", arguments: {} }, auth);
+  const whoResult = await resultOf<{ isError?: boolean; structuredContent?: { orgId?: string } }>(who);
+  check("whoami as the eval user", who.ok && !whoResult?.isError && Boolean(whoResult?.structuredContent?.orgId));
+
+  // Warm the database first. The server is idle most of the time, so its Neon
+  // compute may be asleep, and the first query can time out while it wakes
+  // (the tool then answers DatabaseUnavailableError and asks for one retry,
+  // which is what a client does too). The isolation check below stays strict.
+  let warm = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const read = await rpc("tools/call", { name: "list_orders", arguments: { page_size: 1 } }, auth);
+    const readResult = await resultOf<{ isError?: boolean; _meta?: Record<string, unknown> }>(read);
+    warm = readResult?.isError ? String(readResult._meta?.["stockroom/error_type"]) : "ok";
+    if (warm !== "DatabaseUnavailableError") break;
+    if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+  check("the database answers (list_orders)", warm === "ok", warm);
+
+  const foreign = await rpc("tools/call", { name: "get_order", arguments: { order_ref: foreignRef } }, auth);
+  const foreignResult = await resultOf<{ isError?: boolean; _meta?: Record<string, unknown> }>(foreign);
+  const errorType = foreignResult?._meta?.["stockroom/error_type"];
+  check("another company's order looks like no order", foreign.ok && foreignResult?.isError === true && errorType === "not_found", `error_type ${String(errorType)}`);
+}
+
+if (failures) {
+  console.log(`${failures} check(s) failed.`);
+  process.exit(1);
+}
+console.log("All checks passed.");
