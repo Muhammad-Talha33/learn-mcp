@@ -6,6 +6,8 @@ Staging: https://learn-mcp-step-18-staging.mtalha-dev.workers.dev/mcp (deployed 
 green push to `main`). How to release and roll back is in [RELEASE.md](RELEASE.md); the manual
 pass in each client is [TEST-PLAN.md](TEST-PLAN.md).
 
+Defence video: owed (mic broken).
+
 ## Decisions
 
 - **Moved to the Cloudflare CLI (`cf` 1.1.0).** Step 17 was on Wrangler. I committed the plain
@@ -101,6 +103,34 @@ output as the new version, but the bindings table above it holds the D1 database
 script stopped after the upload. It now reads the `Worker Version ID:` line. I then gave the
 uploaded version its 10% by hand with the same `cf workers deployments create` the script runs.
 
+### The first CI release, 2026-12-11
+
+CI run #5 ([run](https://github.com/Muhammad-Talha33/learn-mcp/actions/runs/48699181952))
+released through GitHub after my approval: smoke 8 of 8 and evals 24 of 24 against staging, then
+`2a5c126a-d92d-4c83-b281-27b1b8773132` at 10% beside `b7a4f53e` (02:43 UTC), then promoted to
+100% (deployment `03e0be13-56e7-48bd-829d-33ed0e3c8d74`).
+
+Runs #1 to #4 failed on the way, and each failure was fixed before the next push:
+
+- **Run #1: no `Mcp-Name` header.** The signed-in smoke test sent `Mcp-Method` but not
+  `Mcp-Name`, which the 2026-07-28 spec requires on `tools/call`, so the server refused
+  `whoami` before the tool ran. Every script now builds its `/mcp` requests with
+  `scripts/mcp-request.ts` (tested in `test/scripts/mcp-request.test.ts`).
+- **Run #2: SQLSTATE 58000.** The cross-tenant check got error type `error`, not `not_found`.
+  Workers Logs showed code 58000 after 15 s: Hyperdrive couldn't reach the sleeping staging Neon
+  compute in time. `src/db.ts` now maps 58000 and class 08 (connection) errors to
+  `DatabaseUnavailableError`, and the smoke test warms the database with one `list_orders`
+  (one retry) before the cross-tenant check, which stays strict.
+- **Runs #3 and #4: no version id.** The evals passed, but `release.ts` couldn't find the new
+  version's id. Stripping colour codes (run #4) didn't help. The cause was that in CI `cf`
+  prints its messages, `Worker Version ID:` included, on stderr. `release.ts` now reads
+  stdout and stderr together and, if no id is there, looks up the newest version with the
+  release's tag (`test/scripts/version-id.test.ts`).
+
+Runs #3 and #4 each uploaded a version that never got traffic: `0bde27be-9ee6-4c32-b85a-639566f2fb9f`
+and `a2f3127e-56e6-45c1-b2bb-4d71f4698975`. They stay unused; production served `b7a4f53e` at
+100% until run #5.
+
 ## Production test companies
 
 Production has its own D1, so both companies sign up again there and get new org ids (looked up
@@ -129,11 +159,38 @@ which the signed-in smoke test asks for and must get "not found".
 
 ## Testing
 
-(Filled in after the full run.)
+CI: every push runs the typecheck, the architecture check and the whole suite (the cross-tenant
+suite and the step 08 to 17 suites included) on a local Postgres; run #5 passed all of it
+([run #5](https://github.com/Muhammad-Talha33/learn-mcp/actions/runs/48699181952)).
+
+Live tests on production, 2026-12-11 (rows from [TEST-PLAN.md](TEST-PLAN.md)):
+
+| Row | Client and company | Result | Evidence |
+| --- | --- | --- | --- |
+| T08 `list_orders` | claude.ai as Chenab Traders | Pass: orders table widget | `claude.png` |
+| T10 `get_sales_summary` | ChatGPT as Potohar Supplies | Pass: sales chart widget | `chatgpt.png` |
+| T18 `create_order` | claude.ai as Chenab Traders | Pass: CHN-9001 created | |
+| S1 cross-tenant | ChatGPT as Potohar Supplies asks for CHN-9001 | Pass: "not found" | `chatgpt-2-cross-tenant.png` |
+
+Failed: none.
+
+Not done: T01 to T07, T09, T11 to T17, T19 to T33, S2 to S4, and the Claude Desktop pass, so
+`claude-2-order-form.png`, `claude-3-confirmation.png`, `claude-4-report-task.png`,
+`claude-desktop.png` and `chatgpt-3-enterprise.png` aren't taken.
 
 ## Evals
 
-(Filled in after the first run.)
+The release gate runs part 2 of the step 17 evals (24 prompts through the Claude API's MCP
+connector) against staging, only after I approve a release in GitHub. It needs 24 of 24.
+
+| CI run | Result | Cost |
+| --- | --- | --- |
+| #1, #2 | Stopped at the smoke test, before the evals | $0 |
+| #3 | 24 of 24 (release then failed: no version id) | $0.275 |
+| #4 | 24 of 24 (release then failed: no version id) | $0.288 |
+| #5 | 24 of 24, released | $0.275 |
+
+Step 18 total: $0.838, under the $2 cap.
 
 ## Known limits
 
@@ -152,3 +209,9 @@ which the signed-in smoke test asks for and must get "not found".
   end of the bootcamp.
 - **The live smoke test reads only.** Writes, widgets and confirmations are checked by hand
   (TEST-PLAN.md).
+
+## Reflection
+
+- **What I learned:** I learned how to run one server as fully separate environments: staging and production share only the code, with their own Worker, D1, KV, queues, Workflow, secrets and Neon data. I moved the step from Wrangler to the cf CLI mid-step and made staging and production `cf` modes. CI now builds once and deploys that same build. I did a real gradual release on production (10%, which Workers Logs confirmed as 6 of 68 requests, then 100%) and a practice rollback, and saw that a rollback is just a new deployment of the old version that leaves the data alone.
+- **What was hard and how I got past it:** The first release gate failed. My smoke test didn't send the `Mcp-Name` header that the 2026-07-28 spec requires on tool calls, so the server refused the call before the tool ran. I moved the request-building into one helper that every script uses, and added a test that sends a request without the header and expects it to be refused. Run #2's cross-tenant check failed with error type "error", not "not_found". The logs showed SQLSTATE 58000: Hyperdrive couldn't reach the sleeping staging Neon compute in time. I mapped 58000 and connection errors to "database unavailable" and made the smoke test warm the database first, while keeping the cross-tenant check strict. Runs #3 and #4 passed the evals but couldn't start the release: release.ts couldn't find the new version id. My first fix (stripping colour codes) was a guess and didn't work, and it cost an extra eval run. Reading cf's source showed it prints its messages on stderr, so the script now reads stdout and stderr and falls back to looking the version up by its tag. Lesson: find the cause before changing code. My test plan named products that weren't in the seed (Packing Tape, Bubble Wrap), so `create_order` rightly refused them; I checked every name against the seed migration. `gh secret set` stopped with a 'multiple remotes' error; `gh repo set-default` didn't fix it, but setting GH_REPO to my fork before the command did. With little Claude API credit left, I kept the eval gate to part 2, ran it only after my approval of a release, and kept a cost ledger with a $1 per-run and $2 step limit; the three gate runs cost about $0.84 together, under the $2 cap.
+- **What I will learn next on my own:** how to put a custom domain on a Worker, so production doesn't depend on workers.dev, and how to watch a gradual release with an automatic stop when errors rise, instead of reading the logs by hand.
