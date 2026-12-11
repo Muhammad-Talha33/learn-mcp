@@ -116,7 +116,7 @@ Set up on 2026-12-11: Chenab Traders `VJilgNr1Fsn1riQGcEHYPkROGyo33kSL` (shared;
 138 orders in `stockroom_enterprise_1` and none in the shared database). Both renamed in the
 production D1, each with 15 policy rules and 13 embedded product descriptions.
 
-Both get the same sample orders (SO-1000 to SO-1137), so the cross-tenant check uses CHN-9001,
+Both get the same sample orders (SO-1001 to SO-1138), so the cross-tenant check uses CHN-9001,
 which Chenab creates in T18 and which exists only in Chenab's company.
 
 ## Staging eval companies

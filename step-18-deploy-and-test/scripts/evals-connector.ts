@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { readDevVars, stagingOrigin } from "./dev-vars.ts";
 import { type EvalFile, type EvalPrompt, type Score, type ToolCall, resultsTable, runsInConnector, scorePrompt } from "./eval-score.ts";
 import { refreshEvalToken } from "./eval-token.ts";
+import { mcpRequest } from "./mcp-request.ts";
 
 // The automated evals, in two parts, both against the STAGING server
 // (learn-mcp-step-18) with a read-only test-user token:
@@ -145,27 +146,11 @@ function arg(name: string): string | undefined {
 
 /** tools/list on the staging server, as an MCP client sends it (2026-07-28, stateless). */
 async function listTools(url: string, token: string): Promise<ListedTool[]> {
+  const request = mcpRequest("tools/list", {}, "stockroom-evals");
   const res = await fetch(url, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28",
-      "mcp-method": "tools/list",
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/list",
-      params: {
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientInfo": { name: "stockroom-evals", version: "1.0.0" },
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-      },
-    }),
+    headers: { ...request.headers, authorization: `Bearer ${token}` },
+    body: request.body,
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`tools/list failed (${res.status})`);

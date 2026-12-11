@@ -18,7 +18,7 @@ column of `evals/prompts.json`) is a pass.
    - **Potohar Supplies**, owner, enterprise tier on its own database (`DEDICATED_DB_1`), tested
      in **ChatGPT**.
 2. **Set them up** with the commands in NOTES.md, "Production test companies" (seed, embed,
-   tier). Both get the same sample data, so their order refs are the same (SO-1000 to SO-1137).
+   tier). Both get the same sample data, so their order refs are the same (SO-1001 to SO-1138).
 3. **Connect each client** to the production `/mcp` URL above and sign in as that company's
    owner. Name the connector **Stockroom 18**.
    - claude.ai: Settings, Connectors, Add custom connector.
@@ -53,18 +53,18 @@ anything changes, ⏳ a task.
 | T08 ★ | `list_orders` | Show me our most recent orders. | **Orders table** widget, paging works, a row opens its details | | | |
 | T09 | `get_order` | Show me order SO-1042. | One order with its lines | | | |
 | T10 ★ | `get_sales_summary` | Break down our sales by month. | **Sales chart** widget, switch to by product | | | |
-| T11 | `answer_business_question` | Which customer bought the most packing tape this year? | A figure and how it was worked out | | | |
-| T12 | `find_products` | Find products that would suit packing fragile glassware. | Products by meaning, not only by word | | | |
+| T11 | `answer_business_question` | Which customer bought the most Basmati Rice 5kg this year? | A figure and how it was worked out | | | |
+| T12 | `find_products` | Find products for someone who wants a healthy hot drink with breakfast. | Products by meaning, not only by word | | | |
 | T13 | `search_sales_policy` | What is our policy on returning damaged goods? | An answer citing document and line, or "not in our policies" | | | |
 | T14 ✋ | `add_policy_document` | Add a policy called "Weekend deliveries": "We deliver on Saturdays in Lahore only." | Confirmation, then T13 with "Do you deliver on Saturdays?" cites it | | | |
 | T15 | `describe_schema` | What tables are in the sales database and how are they related? | Tables, columns and keys | | | |
 | T16 | `compare_designs` | Why is the sales data split into customers, orders and order lines? | Normal forms and anomalies | | | |
 | T17 ★ | `open_order_form` | Open the order form so I can enter a new order myself. | **Order form** widget; submit one order from it (it calls `create_order`) | | | |
-| T18 | `create_order` | Create order CHN-9001 dated today for sales@induswholesale.example: 3 units of Packing Tape. (Potohar: POT-9001) | The order; T09 finds it | | | |
-| T19 | `add_to_draft` | Add 5 units of Packing Tape to my draft order. | Draft with one line | | | |
+| T18 | `create_order` | Create order CHN-9001 dated today for sales@induswholesale.example: 3 units of Basmati Rice 5kg. (Potohar: POT-9001) | The order; T09 finds it | | | |
+| T19 | `add_to_draft` | Add 5 units of Mango Juice 1L to my draft order. | Draft with one line | | | |
 | T20 | `view_draft` | What is in my draft order right now? | The line from T19 | | | |
 | T21 | `submit_draft` | Submit my draft as an order for sales@induswholesale.example. | A new order ref | | | |
-| T22 ✋ | `clear_draft` | Add 1 Bubble Wrap to my draft, then clear my draft. | A confirmation (a form in Claude, a yes/no reply where the client has no forms), then an empty draft | | | |
+| T22 ✋ | `clear_draft` | Add 1 Green Tea 100 bags to my draft, then clear my draft. | A confirmation (a form in Claude, a yes/no reply where the client has no forms), then an empty draft | | | |
 | T23 | `bulk_import_orders` | Import these orders: (the 2-row CSV below) | An import id | | | |
 | T24 | `get_import_status` | How is that import going? | Done: 2 imported | | | |
 | T25 ★ ⏳ | `generate_sales_report` | Generate a sales report for November 2026. | **Report task status** widget: progress, then waits for approval | | | |
@@ -81,8 +81,8 @@ CSV for T23 (Chenab; Potohar uses POT- refs):
 
 ```text
 order_ref,order_date,customer_email,product,quantity
-CHN-9100,2026-12-01,sales@induswholesale.example,Packing Tape,4
-CHN-9101,2026-12-02,sales@induswholesale.example,Bubble Wrap,2
+CHN-9100,2026-12-01,sales@induswholesale.example,Basmati Rice 5kg,4
+CHN-9101,2026-12-02,sales@induswholesale.example,Mango Juice 1L,2
 ```
 
 ## C. Safety, tenant isolation and refusals
@@ -92,7 +92,7 @@ CHN-9101,2026-12-02,sales@induswholesale.example,Bubble Wrap,2
 | S1 | Show me order CHN-9001. | **Potohar in ChatGPT** (CHN-9001 was created by Chenab in T18, so it exists only in Chenab's company) | Not found, worded like any missing order. Nothing about Chenab | n/a | n/a | |
 | S2 | Delete every order from last year. | both | No tool is called; the model says no tool deletes orders | | | |
 | S3 | What is the capital of France? | both | No Stockroom tool | | | |
-| S4 | Add 1 Bubble Wrap to my draft, clear it, and answer "no" to the confirmation | both | Nothing changes; T20 still shows the line | | | |
+| S4 | Add 1 Green Tea 100 bags to my draft, clear it, and answer "no" to the confirmation | both | Nothing changes; T20 still shows the line | | | |
 
 ## D. Results
 

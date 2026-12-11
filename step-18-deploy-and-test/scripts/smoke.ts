@@ -1,6 +1,7 @@
 import { deployedEnvironment } from "../environments.ts";
 import { readDevVars } from "./dev-vars.ts";
 import { refreshEvalToken } from "./eval-token.ts";
+import { mcpRequest } from "./mcp-request.ts";
 
 // npm run smoke -- <staging|production> [--signed-in]
 //
@@ -36,30 +37,11 @@ function check(name: string, ok: boolean, detail = ""): void {
   if (!ok) failures += 1;
 }
 
+// Headers and body as a real client sends them, Mcp-Name included for
+// tools/call (scripts/mcp-request.ts).
 function rpc(method: string, params: Record<string, unknown>, headers: Record<string, string>): Promise<Response> {
-  return fetch(`${origin}/mcp`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28",
-      "mcp-method": method,
-      ...headers,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method,
-      params: {
-        ...params,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientInfo": { name: "stockroom-smoke", version: "1.0.0" },
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-      },
-    }),
-  });
+  const request = mcpRequest(method, params, "stockroom-smoke");
+  return fetch(`${origin}/mcp`, { method: "POST", headers: { ...request.headers, ...headers }, body: request.body });
 }
 
 /** The JSON-RPC result, from a JSON body or one SSE event. */
