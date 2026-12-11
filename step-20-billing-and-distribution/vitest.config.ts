@@ -56,8 +56,8 @@ export default defineConfig({
             // Step 20: Stripe, test-only and fake. No test calls real Stripe:
             // test/billing/ stubs fetch for Checkout and signs its own webhook
             // events with this signing secret.
-            STRIPE_SECRET_KEY: "sk_test_fakeKeyForTestsOnly0123456789",
-            STRIPE_WEBHOOK_SECRET: "whsec_fakeSigningSecretForTestsOnly0123456789",
+            STRIPE_SECRET_KEY: "sk_test_0000000000",
+            STRIPE_WEBHOOK_SECRET: "test-webhook-signing-secret",
             STRIPE_PRICE_PRO: "price_testPro000001",
             STRIPE_PRICE_TEAM: "price_testTeam00001",
             // Companies without a plan row get Team (10,000 units), so the

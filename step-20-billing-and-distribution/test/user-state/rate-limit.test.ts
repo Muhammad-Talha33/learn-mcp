@@ -30,6 +30,8 @@ const WRITE_CALLS: Record<string, Record<string, unknown>> = {
   cancel_sales_report: { report_id: "RPT-AAAAAAAA" },
   // Step 15 adds no write tool (list_recent_events only reads). events/subscribe
   // is not a tool but counts towards the same limit: test/events/webhooks.test.ts.
+  // Step 20: the write limit refuses upgrade_plan before it makes any Stripe call.
+  upgrade_plan: { plan: "pro" },
 };
 
 type Who = { token: string; orgId: string; userId: string };

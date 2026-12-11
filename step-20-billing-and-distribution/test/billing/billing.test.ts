@@ -198,7 +198,7 @@ describe("the six billing tests (prompt 5)", () => {
 
     // And an event signed with any other secret is refused before it is read.
     const badlySigned = completed(sessionId, sub);
-    expect((await sendEvent(badlySigned, "whsec_notTheRealSecret0000000000")).status).toBe(400);
+    expect((await sendEvent(badlySigned, "test-wrong-signing-secret")).status).toBe(400);
   });
 
   it("3. handles a repeated event once", async () => {
@@ -405,7 +405,7 @@ describe("the pieces on their own", () => {
     const header = `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}`;
     expect(await verifyStripeSignature(body, header, secret, t + 10)).toBe(true);
     expect(await verifyStripeSignature(`${body} `, header, secret, t + 10)).toBe(false);
-    expect(await verifyStripeSignature(body, header, "whsec_other", t + 10)).toBe(false);
+    expect(await verifyStripeSignature(body, header, "test-other-signing-secret", t + 10)).toBe(false);
     expect(await verifyStripeSignature(body, header, secret, t + 301)).toBe(false);
     expect(await verifyStripeSignature(body, null, secret, t)).toBe(false);
   });

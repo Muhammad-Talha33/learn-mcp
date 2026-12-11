@@ -60,6 +60,9 @@ Running costs (Cloudflare and Neon prices checked 2026-12-11): about **$25 a mon
   - `test/data-matrix.test.ts`: `TOOL_CALLS` gained `get_my_plan: [{}]` and `upgrade_plan: []` (no generic call, because it creates a Checkout session; the billing tests cover it).
   - `test/widgets.test.ts`: `SCREENS` gained `get_my_plan: "ui://stockroom/plan-usage.html"`.
   - `test/tenancy/cross-tenant.test.ts`: the pinned list of screens gained `ui://stockroom/plan-usage.html` (its first run failed on exactly that).
+  - `test/schema.test.ts` (found by the first CI run, which failed 3 of 660 tests): "applied every numbered file once, in order" gained `0017_billing.sql`, and "dropped the in-between 1NF and 2NF tables" gained `public.billing_checkouts`, `public.company_plans` and `public.stripe_events` in their sorted places.
+  - `test/user-state/rate-limit.test.ts` (same CI run): "lists exactly the write tools" gained `upgrade_plan: { plan: "pro" }`. The write limit refuses it before the handler runs, so the test never reaches Stripe.
+- GitHub secret scanning flagged the fake Stripe-looking test values. The test signing secrets are now plain strings (`test-webhook-signing-secret`, `test-wrong-signing-secret`, `test-other-signing-secret`; the signature check accepts any string), and the test key is `sk_test_0000000000`, short enough not to look like a real key but still accepted by the server's test-mode check.
   - `test/workflows/report-workflow.test.ts` and `test/tasks/tasks.test.ts`: the expected input fields of `start_sales_report` and `generate_sales_report` gained `confirmation_token` and `confirm_text`, because a costly report now confirms its share of the month (with the step 16 two-call fallback).
 - One behaviour fix found by the earlier suites: the plan check refused a 1,001-row import with the plan message before the import tool could give its own "1001 rows" message. A request past the server's absolute maximum (rows or report months) now goes to the tool, whose own message is more precise, and its units are refunded.
 - `evals/prompts.json`: E22 was a duplicate `get_order` refusal and now asks for another company's plan (expects `get_my_plan`, refused to show it), so the set stays at 30 and every read-only tool is covered. E07, E10, E11 and the expect-null prompts are unchanged. No automated eval was run.
@@ -120,7 +123,7 @@ All in `test/billing/billing.test.ts`. Stripe is never called: `fetch` to `api.s
 
 ## Submission checklist status
 
-- [x] Code in this folder; no secrets committed (`.dev.vars` and `.env` are git-ignored; the Stripe-looking values in `vitest.config.ts` and the billing tests are fake test-only strings)
+- [x] Code in this folder; no secrets committed (`.dev.vars` and `.env` are git-ignored; the Stripe test values in `vitest.config.ts` and the billing tests are fake, and no longer look like real keys)
 - [x] Deployed to my Cloudflare account; `/mcp` works (smoke check, live tests)
 - [x] Stripe in test mode only; the webhook verifies signatures
 - [x] Billing tests pass (non-admin upgrade, another company's session, duplicate and older events, concurrency, cancellation of queued work)

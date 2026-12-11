@@ -46,6 +46,8 @@ describe("migrations", () => {
       "0014_report_tasks.sql",
       "0015_events.sql",
       "0016_audit_log.sql",
+      // Step 20: plans, Checkout sessions and Stripe events.
+      "0017_billing.sql",
     ]);
     for (const row of rows) expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -58,7 +60,10 @@ describe("migrations", () => {
     expect(rows.map((r) => r.name)).toEqual([
       // Step 16: the append-only audit log.
       "public.audit_log",
+      // Step 20: billing.
+      "public.billing_checkouts",
       "public.categories",
+      "public.company_plans",
       "public.company_playbook",
       "public.company_settings",
       "public.customers",
@@ -75,6 +80,7 @@ describe("migrations", () => {
       "public.products",
       "public.sales_reports",
       "public.schema_migrations",
+      "public.stripe_events",
       "staging.flat_sales",
     ]);
   });
