@@ -67,7 +67,7 @@ Running costs (Cloudflare and Neon prices checked 2026-12-11): about **$25 a mon
 - One behaviour fix found by the earlier suites: the plan check refused a 1,001-row import with the plan message before the import tool could give its own "1001 rows" message. A request past the server's absolute maximum (rows or report months) now goes to the tool, whose own message is more precise, and its units are refunded.
 - `evals/prompts.json`: E22 was a duplicate `get_order` refusal and now asks for another company's plan (expects `get_my_plan`, refused to show it), so the set stays at 30 and every read-only tool is covered. E07, E10, E11 and the expect-null prompts are unchanged. No automated eval was run.
 - Cross-tenant suite (`test/tenancy`, locally on 2026-12-11): 6 files, 75 tests. The first run failed one test (the pinned screen list, above); after adding the plan-usage screen, `cross-tenant.test.ts` passes 23 of 23 and the other five files passed.
-- CI (`.github/workflows/step-20-ci.yml`, test job only, no secrets): runs on the first push; *(add the run link after you push)*.
+- CI (`.github/workflows/step-20-ci.yml`, test job only, no secrets): green on commit `afe9888`, all 660 tests, typecheck and architecture check: https://github.com/Muhammad-Talha33/learn-mcp/actions/runs/48857798432 (the first run, on `01f4608`, failed 3 tests whose exact lists needed step 20's entries; see above).
 - Deployed on 2026-12-11, version `a08d7f8a-499a-40f0-a3bc-8d8f9151d141`. The first `npm run deploy:first` uploaded the Worker but the report Workflow failed to register (Cloudflare `workflows.api.error.internal_server`, code 10001); the next `npm run deploy` registered it. `npm run deploy` now passes `--mode production` (without it, cf picked the dev target).
 - Smoke check (`npm run smoke`): 4 of 4 public checks pass; an unsigned POST to `/stripe/webhook` gets 400; `/billing/done` answers 200; the Workflow `learn-mcp-step-20-generate-sales-report` is registered.
 - Live test companies, set up on 2026-12-11 on the deployed Worker:
@@ -133,7 +133,8 @@ All in `test/billing/billing.test.ts`. Stripe is never called: `fetch` to `api.s
 - [x] Works in Claude and ChatGPT; `claude.png` and `chatgpt.png` plus the limit and upgrade screenshots
 - [x] NOTES.md starts with the live `/mcp` URL
 - [x] Reflection in my own words (below)
-- [ ] Fork synced, committed and pushed, CI green, tagged `step-20-done`
+- [x] Fork synced, committed and pushed, CI green
+- [ ] Tagged `step-20-done`
 - [ ] Form response updated with step 20 and its live URL
 
 ## Reflection
