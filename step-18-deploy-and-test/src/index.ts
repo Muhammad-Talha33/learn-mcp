@@ -120,15 +120,25 @@ async function serveMcp(request: Request, env: Env): Promise<Response> {
 }
 
 // The UserState Durable Object class (step 11) must be exported from the
-// Worker's main module for the USER_STATE binding in wrangler.jsonc to find it.
+// Worker's main module for the USER_STATE binding in cloudflare.config.ts to find it.
 // It runs in the same Worker as /mcp; only the server's tools call it.
 export { UserState } from "./user-state";
-// The year-end sales report Workflow (step 13), bound as SALES_REPORTS in wrangler.jsonc.
+// The year-end sales report Workflow (step 13), bound as SALES_REPORTS in cloudflare.config.ts.
 export { GenerateSalesReport } from "./report-workflow";
 
+// The Worker's three handlers. The type is written out, not inferred:
+// cloudflare.config.ts imports this module to type ctx.exports, and Env is
+// built from that config, so an inferred type here would depend on itself.
+type StockroomWorker = {
+  fetch: ExportedHandlerFetchHandler<Env>;
+  // Neither takes the ExecutionContext, so the tests can call them without one.
+  queue: (batch: MessageBatch, env: Env) => Promise<void>;
+  scheduled: (controller: ScheduledController, env: Env) => Promise<void>;
+};
+
 // Export a plain object with a fetch method. Exporting the handler function
-// directly would make Wrangler treat it as a WorkerEntrypoint class.
-export default {
+// directly would make the runtime treat it as a WorkerEntrypoint class.
+const worker: StockroomWorker = {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
 
@@ -175,7 +185,7 @@ export default {
   },
 
   // The queue consumer (step 12): Cloudflare calls this with batches from the
-  // order-imports queue and its dead-letter queue (wrangler.jsonc). It runs in
+  // order-imports queue and its dead-letter queue (cloudflare.config.ts). It runs in
   // this same Worker, with no MCP request and no token: the company and user
   // come from each message's tenant envelope and are re-checked in D1 before
   // anything is written (src/import-consumer.ts).
@@ -194,9 +204,11 @@ export default {
     });
   },
 
-  // The events sweeper (step 15), on the cron in wrangler.jsonc: re-sends a
+  // The events sweeper (step 15), on the cron in cloudflare.config.ts: re-sends a
   // publish for any company whose nudge was lost. It reads KV only.
   async scheduled(_controller, env) {
     await sweepPendingEvents(env);
   },
-} satisfies ExportedHandler<Env>;
+};
+
+export default worker;

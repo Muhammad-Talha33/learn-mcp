@@ -25,7 +25,8 @@ function widgetSources(): Record<string, string> {
 }
 
 // Runs the tests inside the real Workers runtime (workerd), using the same
-// wrangler config as `wrangler dev` and `wrangler deploy`.
+// cloudflare.config.ts as `cf dev` and `cf deploy`, in mode "test" (the dev
+// Worker's row in environments.ts).
 export default defineConfig({
   plugins: [
     cloudflareTest(async () => {
@@ -39,7 +40,7 @@ export default defineConfig({
         process.env[`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${each.binding}`] = each.connectorUrl;
       }
       return {
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         // No remote bindings: the AI binding is never called in tests (EMBEDDER
         // is "test" below), so the suite needs no network to Cloudflare and no
         // login, locally or in CI.

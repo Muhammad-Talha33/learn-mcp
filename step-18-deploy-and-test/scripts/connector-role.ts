@@ -23,7 +23,7 @@
 //
 // Run the branch's migrations first. Running this again rotates the password,
 // so update every Hyperdrive config that uses the old one
-// (npx wrangler hyperdrive update <id> --origin-password ...).
+// (npx cf hyperdrive edit <id> with the new password).
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";

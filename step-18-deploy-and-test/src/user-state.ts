@@ -463,8 +463,13 @@ export class UserState extends DurableObject<Env> {
   }
 }
 
-/** The bindings userStateFor() needs: the namespace declared in wrangler.jsonc. */
-export type UserStateBindings = { USER_STATE: DurableObjectNamespace<UserState> };
+/**
+ * The bindings userStateFor() needs: the namespace declared in
+ * cloudflare.config.ts. cf types a binding to this Worker's own Durable
+ * Object as an untyped namespace (it recommends ctx.exports for typed
+ * access), so userStateFor() adds the class's type back below.
+ */
+export type UserStateBindings = { USER_STATE: DurableObjectNamespace<UserState> | DurableObjectNamespace };
 
 /**
  * The signed-in user's own UserState object. The ONLY way the Worker reaches
@@ -472,5 +477,6 @@ export type UserStateBindings = { USER_STATE: DurableObjectNamespace<UserState> 
  * never from anything a tool was sent.
  */
 export function userStateFor(env: UserStateBindings, tenant: Pick<Tenant, "orgId" | "userId">): DurableObjectStub<UserState> {
-  return env.USER_STATE.getByName(tenantObjectName(tenant));
+  // The binding always points at UserState (cloudflare.config.ts), so this cast only restores its type.
+  return (env.USER_STATE as DurableObjectNamespace<UserState>).getByName(tenantObjectName(tenant));
 }

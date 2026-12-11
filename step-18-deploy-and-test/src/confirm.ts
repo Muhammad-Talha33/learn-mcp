@@ -31,7 +31,7 @@ import { refusal } from "./tool-helpers";
 //     user typed. We verify the token here with the same codec.
 //
 // The state is sealed by the SDK's createRequestStateCodec: HMAC-SHA256 with
-// CONFIRMATION_SECRET (a Wrangler secret), an expiry, and a binding. It is
+// CONFIRMATION_SECRET (a Worker secret), an expiry, and a binding. It is
 // signed, not encrypted, so the client can read the payload: it holds no
 // secret, only a hash of the arguments and a one-time nonce.
 

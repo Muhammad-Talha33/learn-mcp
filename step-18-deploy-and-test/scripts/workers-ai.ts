@@ -6,7 +6,7 @@
 // It needs two values in the git-ignored .env file:
 //   WORKERS_AI_ACCOUNT_ID  your Cloudflare account id (not a secret)
 //   WORKERS_AI_API_TOKEN   an API token with Workers AI Read and Edit only.
-// Not CLOUDFLARE_API_TOKEN: Wrangler reads that name and would use this
+// Not CLOUDFLARE_API_TOKEN: cf reads that name and would use this
 // narrow token for deploys too.
 
 import { type Embedder, EMBEDDING_MODEL, WORKERS_AI_THRESHOLDS, embedInBatches } from "../src/embeddings.ts";

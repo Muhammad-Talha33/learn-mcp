@@ -13,39 +13,40 @@
 // delete them by hand first. Seed the new database with
 // npm run neon:seed:step13 -- <orgId> DEDICATED_DB_1.
 
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { ENVIRONMENTS, type Target } from "../environments.ts";
+import { cf } from "./cf.ts";
 import { dedicatedDatabases } from "./tenant-databases.ts";
 
 const [orgId, target, where] = process.argv.slice(2);
-const WHERE = {
-  "--local": ["learn-mcp-step-18-dev-auth", "--local"],
-  staging: ["learn-mcp-step-18-staging-auth", "--remote", "--env", "staging"],
-  production: ["learn-mcp-step-18-auth", "--remote", "--env", "production"],
-} as const;
+const WHERE: Record<string, Target> = { "--local": "dev", staging: "staging", production: "production" };
 if (!orgId || !target || !where || !(where in WHERE)) {
   console.error("Usage: node scripts/set-tenant-tier.ts <orgId> <shared|DEDICATED_DB_n> <--local|staging|production>");
   process.exit(1);
 }
-// wrangler d1 execute takes no parameters, so both values are checked against
-// strict patterns before they go into the SQL.
+// Both values are checked before anything runs, and they reach D1 as query
+// parameters (--params), never pasted into the SQL.
 if (!/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw new Error("That doesn't look like a company id.");
 if (target !== "shared" && !dedicatedDatabases().some((db) => db.binding === target)) {
   throw new Error(`${target} isn't shared or a binding in db/tenant-databases.json.`);
 }
 
-const sql =
-  target === "shared"
-    ? `DELETE FROM tenant WHERE org_id = '${orgId}';`
-    : `INSERT INTO tenant (org_id, tier, db_binding) SELECT id, 'enterprise', '${target}' FROM organization WHERE id = '${orgId}'
-       ON CONFLICT (org_id) DO UPDATE SET tier = 'enterprise', db_binding = excluded.db_binding, updated_at = CURRENT_TIMESTAMP;
-       SELECT org_id, tier, db_binding FROM tenant WHERE org_id = '${orgId}';`;
+const env = WHERE[where]!;
+const { d1 } = ENVIRONMENTS[env];
+// cf d1 raw writes to the remote database unless --local is given.
+const database = [d1.id ?? d1.name, ...(env === "dev" ? ["--local"] : [])];
 
-const wrangler = join(import.meta.dirname, "..", "node_modules", "wrangler", "bin", "wrangler.js");
-const [database, ...flags] = WHERE[where as keyof typeof WHERE];
-execFileSync(process.execPath, [wrangler, "d1", "execute", database, ...flags, `--command=${sql}`], {
-  stdio: "inherit",
-});
+if (target === "shared") {
+  cf(["d1", "raw", ...database, "--sql", "DELETE FROM tenant WHERE org_id = ?", "--params", orgId]);
+} else {
+  cf([
+    "d1", "raw", ...database,
+    "--sql",
+    "INSERT INTO tenant (org_id, tier, db_binding) SELECT id, 'enterprise', ? FROM organization WHERE id = ? " +
+      "ON CONFLICT (org_id) DO UPDATE SET tier = 'enterprise', db_binding = excluded.db_binding, updated_at = CURRENT_TIMESTAMP",
+    "--params", target, "--params", orgId,
+  ]);
+  cf(["d1", "raw", ...database, "--sql", "SELECT org_id, tier, db_binding FROM tenant WHERE org_id = ?", "--params", orgId]);
+}
 console.log(
   target === "shared"
     ? `Company ${orgId} is on the shared tier.`

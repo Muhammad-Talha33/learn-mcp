@@ -1,99 +1,127 @@
-import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { appendFileSync } from "node:fs";
+import { ENVIRONMENTS } from "../environments.ts";
+import { cf } from "./cf.ts";
 
-// Step 18: a gradual production release with Wrangler versions (RELEASE.md).
+// Step 18: a gradual production release with Worker versions (RELEASE.md).
 //
-//   npm run release -- start <tag> "<message>" [percent]
+//   npm run release -- start <tag> "<message>" [percent] [--prebuilt]
 //       uploads the current code as a new version of learn-mcp-step-18
-//       (wrangler versions upload: built, stored, serving nobody yet), then
-//       deploys it beside the live version at <percent> (default 10) with
-//       wrangler versions deploy. The rest of the traffic stays on the old one.
-//   npm run release -- promote <version-id> "<message>"
+//       (cf workers versions create: built, stored, serving nobody yet), then
+//       sends it <percent> of the traffic (default 10) beside the live version
+//       (cf workers deployments create). The rest stays on the old version.
+//       --prebuilt uploads what `cf build --mode production` already built (CI).
+//   npm run release -- promote <version-id>
 //       the new version to 100 percent.
+//   npm run release -- rollback <version-id> [--force]
+//       an earlier version back to 100 percent. cf has no rollback command
+//       (Wrangler had one): a rollback is a deployment of the old version.
+//       Cloudflare refuses one that crosses a secret change or a Durable
+//       Object class change; --force passes --bypass-deployment-checks, for
+//       the secret case only, after you have checked the old version works
+//       with today's secrets.
 //   npm run release -- status
-//       what production serves now (wrangler deployments status).
-// A rollback is not here on purpose: it is one command, run by a person
-// (npm run release:rollback -- <version-id> --message "..."; RELEASE.md).
+//       what production serves now.
 //
 // Every command is printed before it runs. In CI (GITHUB_OUTPUT set), the
 // version ids also go to the job's outputs, so the promote job knows which
-// version to raise. No secret is read or printed here: Wrangler reads
-// CLOUDFLARE_API_TOKEN itself.
+// version to raise. No secret is read or printed here: cf reads
+// CLOUDFLARE_API_TOKEN (or your cf auth login) itself.
 
-const ENV = "production";
-const wrangler = join(import.meta.dirname, "..", "node_modules", "wrangler", "bin", "wrangler.js");
+const WORKER = ENVIRONMENTS.production.worker;
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
-function run(args: string[], extraEnv: Record<string, string> = {}): string {
-  console.log(`> wrangler ${args.join(" ")}`);
-  return execFileSync(process.execPath, [wrangler, ...args], {
-    encoding: "utf8",
-    env: { ...process.env, ...extraEnv },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+interface Split {
+  version_id: string;
+  percentage: number;
 }
 
-interface Deployment {
-  versions: { version_id: string; percentage: number }[];
+/** The traffic split of production's newest deployment. */
+function liveSplit(): Split[] {
+  const out = cf(["workers", "deployments", "list", "--worker", WORKER], { capture: true });
+  const parsed = JSON.parse(out) as unknown;
+  // The reply is the API's result: { deployments: [...] } (newest first), or
+  // the list itself.
+  const list = (Array.isArray(parsed) ? parsed : (parsed as { deployments?: unknown[] }).deployments) as
+    | { created_on?: string; versions?: Split[] }[]
+    | undefined;
+  if (!list?.length) throw new Error(`${WORKER} has no deployment yet: deploy it once with npm run deploy:production.`);
+  const newest = [...list].sort((a, b) => (b.created_on ?? "").localeCompare(a.created_on ?? ""))[0]!;
+  return newest.versions ?? [];
 }
 
-function status(): Deployment {
-  return JSON.parse(run(["deployments", "status", "--env", ENV, "--json"])) as Deployment;
+function deploy(split: Split[], force = false): void {
+  cf([
+    "workers", "deployments", "create",
+    "--worker", WORKER,
+    "--strategy", "percentage",
+    "--versions", JSON.stringify(split),
+    ...(force ? ["--bypass-deployment-checks"] : []),
+  ]);
 }
 
 function output(name: string, value: string): void {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
 }
 
-const [command, ...rest] = process.argv.slice(2);
+function versionArg(value: string | undefined, usage: string): string {
+  if (!value || !UUID.test(value)) throw new Error(`Usage: ${usage}`);
+  return value;
+}
+
+const args = process.argv.slice(2);
+const flags = new Set(args.filter((a) => a.startsWith("--")));
+const [command, ...rest] = args.filter((a) => !a.startsWith("--"));
 
 if (command === "status") {
-  console.log(JSON.stringify(status(), null, 2));
+  console.log(JSON.stringify(liveSplit(), null, 2));
 } else if (command === "start") {
   const [tag, message, percentText = "10"] = rest;
   const percent = Number(percentText);
   if (!tag || !message || !Number.isInteger(percent) || percent < 1 || percent > 99) {
-    throw new Error('Usage: npm run release -- start <tag> "<message>" [1-99]');
+    throw new Error('Usage: npm run release -- start <tag> "<message>" [1-99] [--prebuilt]');
   }
-  const live = status().versions;
+  const live = liveSplit();
   if (live.length !== 1 || live[0]!.percentage !== 100) {
     throw new Error("Production is already split between versions. Promote or roll back the last release first.");
   }
   const previous = live[0]!.version_id;
 
-  // Wrangler writes one JSON line per result to this file; the upload's line
-  // holds the new version id, so nothing has to be scraped from its output.
-  const dir = mkdtempSync(join(tmpdir(), "wrangler-output-"));
-  const file = join(dir, "output.jsonl");
-  try {
-    process.stdout.write(run(["versions", "upload", "--env", ENV, "--tag", tag, "--message", message], { WRANGLER_OUTPUT_FILE_PATH: file }));
-    const upload = readFileSync(file, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type?: string; version_id?: string })
-      .find((entry) => entry.type === "version-upload");
-    const next = upload?.version_id;
-    if (!next) throw new Error("The upload didn't report a version id.");
-    process.stdout.write(
-      run(["versions", "deploy", `${next}@${percent}%`, `${previous}@${100 - percent}%`, "--env", ENV, "--message", `${message} (${percent}%)`, "--yes"]),
-    );
-    console.log(`Release started: ${next} at ${percent}%, ${previous} at ${100 - percent}%.`);
-    console.log(`Watch it (RELEASE.md), then: npm run release -- promote ${next} "<message>"`);
-    console.log(`Or roll back:               npm run release:rollback -- ${previous} --message "<why>"`);
-    output("new_version", next);
-    output("previous_version", previous);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const uploaded = cf(
+    [
+      "workers", "versions", "create",
+      "--mode", "production",
+      ...(flags.has("--prebuilt") ? ["--prebuilt"] : []),
+      "--tag", tag,
+      "--message", message,
+    ],
+    { capture: true },
+  );
+  process.stdout.write(uploaded);
+  // cf prints the new id as "Worker Version ID: <id>". Not the first id in
+  // the reply: the bindings table above it holds the D1 database's id.
+  const next = /Worker Version ID:\s*([0-9a-f-]{36})/i.exec(uploaded)?.[1];
+  if (!next || next === previous) throw new Error("The upload didn't report a new version id.");
+
+  deploy([
+    { version_id: next, percentage: percent },
+    { version_id: previous, percentage: 100 - percent },
+  ]);
+  console.log(`Release started: ${next} at ${percent}%, ${previous} at ${100 - percent}%.`);
+  console.log(`Watch it (RELEASE.md), then: npm run release -- promote ${next}`);
+  console.log(`Or roll back:               npm run release -- rollback ${previous}`);
+  output("new_version", next);
+  output("previous_version", previous);
 } else if (command === "promote") {
-  const [version, message] = rest;
-  if (!version || !/^[0-9a-f-]{36}$/.test(version) || !message) {
-    throw new Error('Usage: npm run release -- promote <version-id> "<message>"');
-  }
-  process.stdout.write(run(["versions", "deploy", `${version}@100%`, "--env", ENV, "--message", message, "--yes"]));
+  const version = versionArg(rest[0], "npm run release -- promote <version-id>");
+  deploy([{ version_id: version, percentage: 100 }]);
   console.log(`Promoted ${version} to 100%.`);
+} else if (command === "rollback") {
+  const version = versionArg(rest[0], "npm run release -- rollback <version-id> [--force]");
+  deploy([{ version_id: version, percentage: 100 }], flags.has("--force"));
+  console.log(`Rolled back: ${version} serves 100% of production. Record it in NOTES.md and RELEASE.md.`);
 } else {
-  console.error('Usage: npm run release -- <start <tag> "<message>" [percent] | promote <version-id> "<message>" | status>');
+  console.error(
+    'Usage: npm run release -- <start <tag> "<message>" [percent] [--prebuilt] | promote <id> | rollback <id> [--force] | status>',
+  );
   process.exit(1);
 }

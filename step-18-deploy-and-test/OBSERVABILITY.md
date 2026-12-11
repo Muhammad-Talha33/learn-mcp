@@ -1,6 +1,6 @@
 # Observability: where to look when something breaks
 
-Everything here is in the Cloudflare dashboard: **Workers & Pages**, then **learn-mcp-step-18**, then the **Observability** tab (or **Observability** in the account's left menu, which covers every Worker). Workers Logs and traces are on in `wrangler.jsonc` (`observability.logs` and `observability.traces`, sampling 1, so every request is kept while traffic is low). Both are kept for 7 days on the Free plan.
+Everything here is in the Cloudflare dashboard: **Workers & Pages**, then **learn-mcp-step-18**, then the **Observability** tab (or **Observability** in the account's left menu, which covers every Worker). Workers Logs and traces are on in `cloudflare.config.ts` (`observability.logs` and `observability.traces`, sampling 1, so every request is kept while traffic is low). Both are kept for 7 days on the Free plan.
 
 ## What the server records
 
@@ -53,4 +53,4 @@ Query Builder tip: filter on fields with **Add filter** (`event`, `tool`, `org`,
 
 ## Before real traffic
 
-Lower `head_sampling_rate` for logs and traces (for example to 0.1) so a busy server stays inside the free limits, and keep errors visible by alerting on `outcome` = `error` rather than relying on sampled traces.
+Lower `headSamplingRate` (cloudflare.config.ts) for logs and traces (for example to 0.1) so a busy server stays inside the free limits, and keep errors visible by alerting on `outcome` = `error` rather than relying on sampled traces.

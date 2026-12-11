@@ -9,7 +9,7 @@
 //
 // Output: dist/widgets/<name>.html, for looking at in a browser, and
 // dist/widgets/bundles.ts, which src/widgets.ts imports. Importing a .ts
-// module works the same in Wrangler's bundler, in the Vitest runtime and in
+// module works the same in Cloudflare's Vite plugin, in the Vitest runtime and in
 // tsc, so nothing else has to learn how to load HTML. dist/ is git-ignored.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

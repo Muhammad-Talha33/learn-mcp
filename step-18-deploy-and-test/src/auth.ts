@@ -59,7 +59,7 @@ export function createAuth(env: Env) {
     // The public URL of this Worker. Better Auth uses it as the token issuer,
     // in the discovery metadata, and to check the Origin of form posts.
     baseURL: env.BETTER_AUTH_URL,
-    // Signs cookies and the OAuth query passed between our pages. A Wrangler
+    // Signs cookies and the OAuth query passed between our pages. A Worker
     // secret in production, .dev.vars locally.
     secret: env.BETTER_AUTH_SECRET,
     // D1, passed straight in. Better Auth detects the binding (native since

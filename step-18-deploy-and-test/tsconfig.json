@@ -1,11 +1,11 @@
 {
-  // TypeScript only type-checks this project. Wrangler bundles it with esbuild.
+  // TypeScript only type-checks this project. cf builds it with Cloudflare's Vite plugin.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022"],
-    "types": ["./worker-configuration.d.ts", "node"],
+    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
@@ -15,5 +15,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "scripts"]
+  // .cloudflare/types holds Env and the Workers runtime types, generated from
+  // cloudflare.config.ts by `cf workers types` (npm run typecheck).
+  "include": ["src", "scripts", "environments.ts", "cloudflare.config.ts", "vite.config.ts", ".cloudflare/types"]
 }

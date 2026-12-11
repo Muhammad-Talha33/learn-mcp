@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ENVIRONMENTS } from "../environments.ts";
 
 // Reads and updates .dev.vars (git-ignored) for the eval scripts. Values are
 // never printed: callers get them back as strings and pass them straight to
@@ -39,17 +40,12 @@ export function writeDevVars(updates: Record<string, string>): void {
 }
 
 /**
- * The staging server's origin: env.staging's BETTER_AUTH_URL in wrangler.jsonc
- * (or EVAL_SERVER_URL in .dev.vars). Step 18: the evals and their token are
- * always for staging, never production, so the top-level (dev) and production
- * URLs are skipped on purpose.
+ * The staging server's origin, from environments.ts (or EVAL_SERVER_URL in
+ * .dev.vars). Step 18: the evals and their token are always for staging,
+ * never production.
  */
 export function stagingOrigin(vars: Map<string, string>): string {
   const override = vars.get("EVAL_SERVER_URL");
   if (override) return new URL(override).origin;
-  const config = readFileSync(join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
-  const urls = [...config.matchAll(/"BETTER_AUTH_URL"\s*:\s*"([^"]+)"/g)].map((m) => m[1]!);
-  const url = urls.find((each) => new URL(each).hostname.split(".")[0]!.endsWith("-staging"));
-  if (!url) throw new Error("No staging BETTER_AUTH_URL in wrangler.jsonc (env.staging.vars).");
-  return new URL(url).origin;
+  return new URL(ENVIRONMENTS.staging.url).origin;
 }

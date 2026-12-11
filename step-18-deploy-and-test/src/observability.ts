@@ -13,7 +13,7 @@ import { tracing } from "cloudflare:workers";
 // a transaction writes. Never SQL parameters, rows, emails, tokens or secrets
 // (the same rule as the log lines, see OBSERVABILITY.md).
 //
-// When traces are off (tests and `wrangler dev` don't export them), enterSpan
+// When traces are off (tests and `cf dev` don't export them), enterSpan
 // still runs the work and records nothing, so this costs nothing there.
 //
 // Trace context is not carried across a queue or into a Workflow by

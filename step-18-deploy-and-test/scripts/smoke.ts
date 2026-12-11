@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { deployedEnvironment } from "../environments.ts";
 import { readDevVars } from "./dev-vars.ts";
 import { refreshEvalToken } from "./eval-token.ts";
 
@@ -30,19 +29,7 @@ if (target !== "staging" && target !== "production") {
   process.exit(1);
 }
 
-/** The environment's public URL, from its BETTER_AUTH_URL in wrangler.jsonc. */
-function originOf(env: "staging" | "production"): string {
-  const config = readFileSync(join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
-  const urls = [...config.matchAll(/"BETTER_AUTH_URL"\s*:\s*"([^"]+)"/g)].map((m) => new URL(m[1]!));
-  const url = urls.find((u) => {
-    const sub = u.hostname.split(".")[0]!;
-    return env === "staging" ? sub.endsWith("-staging") : sub === "learn-mcp-step-18";
-  });
-  if (!url) throw new Error(`No ${env} BETTER_AUTH_URL in wrangler.jsonc.`);
-  return url.origin;
-}
-
-const origin = originOf(target);
+const origin = new URL(deployedEnvironment(target).url).origin;
 let failures = 0;
 function check(name: string, ok: boolean, detail = ""): void {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` (${detail})` : ""}`);

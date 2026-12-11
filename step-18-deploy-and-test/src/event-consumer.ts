@@ -244,7 +244,7 @@ export async function consumeEvents(batch: MessageBatch, env: Env): Promise<void
 }
 
 /**
- * The scheduled sweeper (cron in wrangler.jsonc). It reads only KV doorbells,
+ * The scheduled sweeper (cron in cloudflare.config.ts). It reads only KV doorbells,
  * left when a publish nudge couldn't be sent or ran out of retries, and sends
  * a publish for each of those companies. It never wakes Neon on its own, so a
  * quiet server costs no database compute.

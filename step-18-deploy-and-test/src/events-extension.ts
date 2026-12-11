@@ -78,7 +78,7 @@ const SubscribeParams = z.looseObject({
 });
 const UnsubscribeParams = z.looseObject({ name: Name, arguments: Arguments, delivery: z.looseObject({ url: z.string().max(2048) }) });
 
-/** How long a push stream stays open, and how often it looks for new events. Vars in wrangler.jsonc. */
+/** How long a push stream stays open, and how often it looks for new events. Vars in cloudflare.config.ts. */
 export interface StreamSettings {
   seconds: number;
   pollSeconds: number;

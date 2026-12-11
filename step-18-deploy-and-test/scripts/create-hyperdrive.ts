@@ -20,12 +20,11 @@
 // every query reaches Neon, where row-level security decides what it sees.
 //
 // Why a script: the connection strings hold the role's password, so they are
-// read from .env and passed straight to Wrangler, never typed into the shell
-// (where they would land in your history). Wrangler prints each new config's
-// id: it goes into wrangler.jsonc under env.production's matching binding.
+// read from .env and passed straight to cf, never typed into the shell
+// (where they would land in your history). cf prints each new config's id:
+// it goes into environments.ts under production's matching binding.
 
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { cf } from "./cf.ts";
 import { connectionStringFrom } from "./migrations.ts";
 import { SHARED_BINDING, dedicatedDatabases } from "./tenant-databases.ts";
 
@@ -48,21 +47,31 @@ const only = process.argv[3];
 const chosen = only ? configs.filter((c) => c.binding === only) : configs;
 if (!chosen.length) throw new Error(`No tenant database has the binding ${only}.`);
 
-const wrangler = join(import.meta.dirname, "..", "node_modules", "wrangler", "bin", "wrangler.js");
 for (const { binding, name } of chosen) {
   const variable = `${target.prefix}${binding}`;
   const url = new URL(connectionStringFrom(variable));
   if (url.username !== "stockroom_app") {
     throw new Error(`${variable} must log in as stockroom_app. Run npm run ${target.script} first.`);
   }
-  // Hyperdrive takes host, port, user, password and database; it always uses TLS.
-  url.search = "";
   console.log(`Creating Hyperdrive config ${name} for the ${binding} binding`);
-  // execFileSync with an argument list runs no shell, so the & and ? in a
-  // connection string can't be misread as shell syntax.
-  execFileSync(
-    process.execPath,
-    [wrangler, "hyperdrive", "create", name, `--connection-string=${url.toString()}`, "--caching-disabled"],
-    { stdio: "inherit" },
-  );
+  // One JSON request body: Hyperdrive always connects with TLS, and caching
+  // is off. quiet, because the body holds the role's password.
+  const body = {
+    name,
+    origin: {
+      scheme: "postgres",
+      host: url.hostname,
+      port: Number(url.port || 5432),
+      database: decodeURIComponent(url.pathname.slice(1)),
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+    },
+    caching: { disabled: true },
+  };
+  console.log(`> cf hyperdrive create --body <the request for ${name}, password hidden>`);
+  const created = JSON.parse(cf(["hyperdrive", "create", "--body", JSON.stringify(body)], { quiet: true, capture: true })) as {
+    id?: string;
+    result?: { id?: string };
+  };
+  console.log(`  ${binding}: ${created.id ?? created.result?.id ?? "(no id in the reply: check cf hyperdrive list)"}`);
 }

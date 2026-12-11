@@ -7,7 +7,7 @@
 // rules. That's why the model name sits in one place here, and why replacing
 // the model means re-embedding every passage (npm run embed).
 //
-// Two embedders, chosen by the EMBEDDER variable (wrangler.jsonc):
+// Two embedders, chosen by the EMBEDDER variable (cloudflare.config.ts):
 //   workers-ai  the real model, @cf/baai/bge-m3, through the Worker's AI binding;
 //   test        a deterministic stand-in for unit tests and CI. Same input, same
 //               vector, no network and no Cloudflare login. It only matches

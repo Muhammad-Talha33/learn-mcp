@@ -7,7 +7,7 @@
 //   - the dedicated databases, listed in db/tenant-databases.json: one per
 //     enterprise company, on the same Neon branch, each with its own
 //     Hyperdrive binding. Adding one is a line in that file, a binding in
-//     wrangler.jsonc and `npm run neon:migrate:*`; no tool code changes.
+//     environments.ts and cloudflare.config.ts and `npm run neon:migrate:*`; no tool code changes.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

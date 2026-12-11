@@ -5,16 +5,21 @@
 #                         builds, retrieval eval, then the WHOLE test suite
 #                         (steps 07 to 17, the cross-tenant suite included)
 #                         against a throwaway Postgres in this job. No secrets.
-#   a push to main, after test passes
-#     2. deploy-staging   D1 migrations on staging, deploy learn-mcp-step-18-staging,
-#                         then the public smoke test against it.
-#     3. release-gate     WAITS FOR YOUR APPROVAL (GitHub environment
+#     2. build            cf build once per mode (staging, production), a
+#                         credential-free cf deploy --prebuilt --dry-run of
+#                         each, and both builds kept as artifacts. Every later
+#                         job deploys exactly these files: nothing is rebuilt.
+#   a push to main, after build passes
+#     3. deploy-staging   D1 migrations on staging, cf deploy --prebuilt of the
+#                         staging build, then the public smoke test against it.
+#     4. release-gate     WAITS FOR YOUR APPROVAL (GitHub environment
 #                         "production", you as required reviewer). Then, against
 #                         staging: the signed-in smoke test (the live
 #                         cross-tenant check) and the step 17 evals, part 2.
 #                         Only if both pass: D1 migrations on production, upload
-#                         a new production version and send it 10% of traffic.
-#     4. promote          WAITS FOR YOUR APPROVAL again, after you have watched
+#                         the production build as a new version and send it 10%
+#                         of traffic.
+#     5. promote          WAITS FOR YOUR APPROVAL again, after you have watched
 #                         the 10% in the logs and traces (RELEASE.md). Then 100%.
 #                         To stop instead, reject it and roll back (RELEASE.md).
 #
@@ -52,6 +57,10 @@ permissions:
 defaults:
   run:
     working-directory: step-18-deploy-and-test
+
+env:
+  # cf sends no usage telemetry from CI.
+  CF_SEND_TELEMETRY: "false"
 
 jobs:
   test:
@@ -101,8 +110,7 @@ jobs:
         run: npm run build:widgets
       - name: Build the skills
         run: npm run build:skills
-      # wrangler types reads wrangler.jsonc (all three environments) and
-      # .dev.vars.example only: no login.
+      # cf workers types reads cloudflare.config.ts only: no login.
       - name: Typecheck
         run: npm run typecheck
       - name: Retrieval eval (test embedder), checked against the baseline
@@ -113,8 +121,41 @@ jobs:
       - name: The whole test suite
         run: npx vitest run
 
-  deploy-staging:
+  # Build once per mode. cf build needs no credentials, and records its mode
+  # in the output, so cf deploy --prebuilt can only deploy it as that mode.
+  build:
     needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # The widgets and skills are bundled into the Worker, so they come first.
+      - run: npm run build
+      - name: Build staging
+        run: |
+          npx cf build --mode staging
+          npx cf deploy --prebuilt --dry-run
+          mkdir -p ../build && mv .cloudflare/output ../build/staging
+      - name: Build production
+        run: |
+          npx cf build --mode production
+          npx cf deploy --prebuilt --dry-run
+          mv .cloudflare/output ../build/production
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-build-${{ github.sha }}
+          path: build/
+          retention-days: 14
+          if-no-files-found: error
+
+  deploy-staging:
+    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -137,14 +178,20 @@ jobs:
           cache: npm
           cache-dependency-path: step-18-deploy-and-test/package-lock.json
       - run: npm ci
-      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: worker-build-${{ github.sha }}
+          path: build/
       # Applies only migrations staging hasn't had yet (D1 keeps a list).
+      # cf writes to the remote database, staging's own (environments.ts).
       # Neon migrations are not run here: they need the owner's connection
       # string, which never leaves your machine, and step 18 adds none.
       - name: D1 migrations (staging)
-        run: npx wrangler d1 migrations apply learn-mcp-step-18-staging-auth --env staging --remote
-      - name: Deploy staging
-        run: npx wrangler deploy --env staging --tag "${GITHUB_SHA::8}" --message "CI deploy of ${GITHUB_SHA::8}"
+        run: npm run db:migrate:staging
+      - name: Deploy staging (the build from the build job)
+        run: |
+          mkdir -p .cloudflare && rm -rf .cloudflare/output && cp -r ../build/staging .cloudflare/output
+          npx cf deploy --prebuilt --mode staging --no-provision --tag "${GITHUB_SHA::8}" --message "CI deploy of ${GITHUB_SHA::8}"
       - name: Smoke test (public checks)
         run: npm run smoke -- staging
 
@@ -223,14 +270,19 @@ jobs:
       - name: Remove the eval settings
         if: always()
         run: rm -f .dev.vars
-      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: worker-build-${{ github.sha }}
+          path: build/
       - name: D1 migrations (production)
-        run: npx wrangler d1 migrations apply learn-mcp-step-18-auth --env production --remote
-      # Upload a new version and give it 10% of traffic; 90% stays on the
-      # version that was live.
+        run: npm run db:migrate:production
+      # Upload the production build as a new version and give it 10% of
+      # traffic; 90% stays on the version that was live.
       - name: Upload and start the gradual release (10%)
         id: release
-        run: npm run release -- start "${GITHUB_SHA::8}" "CI release of ${GITHUB_SHA::8}" 10
+        run: |
+          mkdir -p .cloudflare && rm -rf .cloudflare/output && cp -r ../build/production .cloudflare/output
+          npm run release -- start "${GITHUB_SHA::8}" "CI release of ${GITHUB_SHA::8}" 10 --prebuilt
       - name: Smoke test (production, public checks)
         run: npm run smoke -- production
 
@@ -257,6 +309,6 @@ jobs:
           cache-dependency-path: step-18-deploy-and-test/package-lock.json
       - run: npm ci
       - name: Promote to 100%
-        run: npm run release -- promote "${{ needs.release-gate.outputs.new_version }}" "CI promote of ${GITHUB_SHA::8}"
+        run: npm run release -- promote "${{ needs.release-gate.outputs.new_version }}"
       - name: Smoke test (production, public checks)
         run: npm run smoke -- production
