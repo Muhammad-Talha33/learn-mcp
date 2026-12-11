@@ -1,6 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { ENVIRONMENTS } from "../environments.ts";
 import { cf } from "./cf.ts";
+import { versionIdFrom } from "./version-id.ts";
 
 // Step 18: a gradual production release with Worker versions (RELEASE.md).
 //
@@ -97,9 +98,8 @@ if (command === "status") {
     { capture: true },
   );
   process.stdout.write(uploaded);
-  // cf prints the new id as "Worker Version ID: <id>". Not the first id in
-  // the reply: the bindings table above it holds the D1 database's id.
-  const next = /Worker Version ID:\s*([0-9a-f-]{36})/i.exec(uploaded)?.[1];
+  // "Worker Version ID: <id>", colours removed (scripts/version-id.ts).
+  const next = versionIdFrom(uploaded);
   if (!next || next === previous) throw new Error("The upload didn't report a new version id.");
 
   deploy([

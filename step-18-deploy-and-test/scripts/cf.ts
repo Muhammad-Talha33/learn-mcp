@@ -14,6 +14,9 @@ export function cf(args: string[], options: { quiet?: boolean; capture?: boolean
   const out = execFileSync(process.execPath, [CF, ...args], {
     encoding: "utf8",
     stdio: ["ignore", options.capture ? "pipe" : "inherit", "inherit"],
+    // Captured output is parsed, so ask for plain text: on GitHub Actions cf
+    // colours its output, and ANSI codes broke the version id match (CI run #3).
+    ...(options.capture ? { env: { ...process.env, NO_COLOR: "1" } } : {}),
   });
   return out ?? "";
 }
