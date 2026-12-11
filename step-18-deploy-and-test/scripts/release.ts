@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { ENVIRONMENTS } from "../environments.ts";
-import { cf } from "./cf.ts";
-import { versionIdFrom } from "./version-id.ts";
+import { cf, cfJson } from "./cf.ts";
+import { newestWithTag, versionIdFrom, type VersionEntry } from "./version-id.ts";
 
 // Step 18: a gradual production release with Worker versions (RELEASE.md).
 //
@@ -95,12 +95,18 @@ if (command === "status") {
       "--tag", tag,
       "--message", message,
     ],
-    { capture: true },
+    // stdout and stderr: in CI cf prints the id on stderr (CI run #4).
+    { captureAll: true },
   );
   process.stdout.write(uploaded);
-  // "Worker Version ID: <id>", colours removed (scripts/version-id.ts).
-  const next = versionIdFrom(uploaded);
-  if (!next || next === previous) throw new Error("The upload didn't report a new version id.");
+  // "Worker Version ID: <id>", colours removed (scripts/version-id.ts). If
+  // cf's wording ever changes, ask for the newest version with this tag.
+  let next = versionIdFrom(uploaded);
+  if (!next) {
+    console.log("No version id in the upload's output; looking it up by tag.");
+    next = newestWithTag(cfJson<VersionEntry[]>(["workers", "versions", "list", "--worker", WORKER]), tag);
+  }
+  if (!next || next === previous) throw new Error("The upload didn't report a new version id, and no version has its tag.");
 
   deploy([
     { version_id: next, percentage: percent },
