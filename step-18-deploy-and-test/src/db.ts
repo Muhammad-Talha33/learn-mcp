@@ -42,6 +42,24 @@ export interface TenantContext {
 export class DatabaseUnavailableError extends Error {
   // Logs and traces record the class name (step 17), so it must be set.
   override name = "DatabaseUnavailableError";
+  /** The SQLSTATE that showed it, if any, so logs keep it (never the message). */
+  readonly code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Step 18: SQLSTATEs that mean "the database wasn't there", not "the query was
+ * wrong". Class 08 is a connection failure; 58000 (system_error) is what
+ * Hyperdrive returns when it can't reach the origin in time, for example while
+ * a Neon compute that scaled to zero is waking up. Staging's first get_order
+ * failed this way, and the tool reported a plain "error", which read like a bug.
+ */
+export function isUnavailable(error: unknown): boolean {
+  const code = (error as { code?: unknown })?.code;
+  return typeof code === "string" && (code === "58000" || code.startsWith("08"));
 }
 
 /**
@@ -97,6 +115,9 @@ async function runTransaction<T>(
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (isUnavailable(error)) {
+      throw new DatabaseUnavailableError("the database didn't answer", (error as { code: string }).code);
+    }
     throw error;
   } finally {
     await client.end().catch(() => {});

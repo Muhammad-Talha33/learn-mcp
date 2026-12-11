@@ -85,6 +85,20 @@ if (signedIn) {
   const whoResult = await resultOf<{ isError?: boolean; structuredContent?: { orgId?: string } }>(who);
   check("whoami as the eval user", who.ok && !whoResult?.isError && Boolean(whoResult?.structuredContent?.orgId));
 
+  // Warm the database first. Staging is idle most of the time, so its Neon
+  // compute may be asleep, and the first query can time out while it wakes
+  // (the tool then answers DatabaseUnavailableError and asks for one retry,
+  // which is what a client does too). The isolation check below stays strict.
+  let warm = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const read = await rpc("tools/call", { name: "list_orders", arguments: { page_size: 1 } }, auth);
+    const readResult = await resultOf<{ isError?: boolean; _meta?: Record<string, unknown> }>(read);
+    warm = readResult?.isError ? String(readResult._meta?.["stockroom/error_type"]) : "ok";
+    if (warm !== "DatabaseUnavailableError") break;
+    if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+  check("the database answers (list_orders)", warm === "ok", warm);
+
   const foreign = await rpc("tools/call", { name: "get_order", arguments: { order_ref: foreignRef } }, auth);
   const foreignResult = await resultOf<{ isError?: boolean; _meta?: Record<string, unknown> }>(foreign);
   const errorType = foreignResult?._meta?.["stockroom/error_type"];
