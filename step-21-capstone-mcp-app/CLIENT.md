@@ -1,41 +1,120 @@
 # Stockroom Inventory: client validation
 
-This file records Stockroom Inventory being tried by a real small business, or a classmate playing one. **Everything the client says goes in their own words, after the conversation.** The sections marked _to fill in_ are left empty on purpose: they must not be guessed. The proposal and price are mine, written before the demo, and are updated if the client's answers change them.
+- **Client:** Mahasit Fragrance, a perfume and fragrance brand (real business)
+- **Person interviewed:** Basit Javed, Founder & CEO
+- **Interview:** WhatsApp call, 11 Dec 2026, in Urdu, translated by me · **Demo date:** _to fill in_
+- **Note:** I (Muhammad Talha) am a co-founder of Mahasit Fragrance and built the app; Basit's answers are his own.
 
-- **Client:** _business name, what they sell, city_ (_real business_ or _classmate playing one: name_)
-- **Person interviewed:** _name and role_ (owner, stock keeper, purchasing manager)
-- **Interview date:** _date_ · **Demo date:** _date_
+## 1. Discovery notes (interview)
 
-## 1. Discovery notes (30-minute interview)
+My seven questions, and Basit's answers in his own words (translated from Urdu; only spelling and grammar fixed).
 
-Questions to ask, in order. Write their answers as close to their words as you can.
+**1. Which items do we need to keep in stock to make and sell our perfumes?**
 
-| # | Question | Their answer |
-| --- | --- | --- |
-| 1 | How do you know today how much of each product you have? Where is it written down? | _to fill in_ |
-| 2 | How many products (SKUs) and suppliers do you have? | _to fill in_ |
-| 3 | Who counts stock, and how often? | _to fill in_ |
-| 4 | How do you decide when to reorder, and how much? | _to fill in_ |
-| 5 | Who places orders with suppliers, and how (phone, WhatsApp, visit)? | _to fill in_ |
-| 6 | Does anyone have to agree before an order is placed? Above what amount? | _to fill in_ |
-| 7 | When did you last run out of something that was selling? What did it cost you? | _to fill in_ |
-| 8 | How do you check that a delivery matches what you ordered? What happens with a short delivery? | _to fill in_ |
-| 9 | How many people would use it, and do they already use ChatGPT or Claude? On phone or computer? | _to fill in_ |
-| 10 | What would make this worth paying for every month? | _to fill in_ |
+> We need to maintain stock of several things. First, fragrance oils and perfume ingredients, because they're the main components of our products. Then we need perfume base, depending on the formulation.
+>
+> We also need empty perfume and tester bottles in different sizes, caps, labels, packaging boxes, and other materials required to prepare the final product.
+>
+> I would also like to track finished perfumes separately, because those are ready to sell. Running out of packaging or even a particular bottle can stop us from fulfilling customer orders.
 
-**What I took from it:** _to fill in: the two or three problems that matter most to them, and anything that changes the design (for example a different threshold, partial deliveries, more than one location)._
+**2. How do we know how much of each scent, oil or bottle we have right now?**
+
+> Currently, we mainly depend on manual stock checking and whatever records we maintain. We need to check the available quantities before preparing or accepting larger orders.
+>
+> The problem is that we don't always have one centralized place showing the exact available stock.
+>
+> Ideally, I want to see the quantity of every fragrance oil, bottle and packaging material in one place, without having to ask someone to physically check everything.
+
+**3. When something is running low, who decides to buy more, and how much can be spent without asking you?**
+
+> I want purchasing decisions to remain under my and Talha's supervision, especially when we're spending a significant amount.
+>
+> The person managing inventory should be able to identify low-stock items and prepare purchase orders. Smaller purchases can be handled within an agreed budget, but larger purchases should require my or Talha's approval.
+>
+> For example, we could establish an initial approval limit of PKR 50,000. Anything above that should come to me or Talha before the order is finalized.
+>
+> I also want to know what we're purchasing, from whom, and how much we're spending.
+
+**4. Which perfume or material has run out recently, and what happened because of it?**
+
+> One of the situations I want to avoid is running out of a popular fragrance oil or its corresponding packaging material.
+>
+> Even if we have the fragrance oil available, we might not be able to prepare the finished perfume if bottles, spray pumps or boxes are unavailable.
+>
+> This can delay customer orders, affect delivery commitments, and potentially result in lost sales.
+>
+> I want the inventory system to alert us before essential materials run out.
+
+**5. Where do we buy our oils, bottles and packaging from, and how many days does each take to arrive?**
+
+> We purchase different materials from different suppliers. Fragrance oils may come from specialized suppliers, while bottles and packaging materials can come from separate vendors.
+>
+> Their delivery times aren't necessarily the same.
+>
+> I want to maintain a supplier directory where we can record:
+>
+> - Supplier name and contact information.
+> - Products they provide.
+> - Previous purchase orders.
+> - Expected delivery time.
+> - Payment terms.
+>
+> For example, if a supplier usually takes three to five days to deliver, the system should help us reorder early rather than waiting until stock is completely finished.
+>
+> I would need to provide the actual supplier names and delivery timelines.
+
+**6. Are there times of the year when sales jump and stock runs out faster?**
+
+> Yes, fragrance sales can be seasonal.
+>
+> We should pay particular attention to:
+>
+> - Eid seasons.
+> - Ramadan.
+> - Wedding seasons.
+> - Winter months.
+> - Special promotional campaigns.
+> - Major sale events.
+>
+> During these periods, demand for certain fragrances and gift packaging can increase.
+>
+> I want to prepare inventory ahead of these periods instead of purchasing everything at the last minute.
+>
+> It would also be useful to identify which perfumes sell faster, so we can maintain sufficient stock of our best-selling products.
+
+**7. If an assistant could manage our stock for us, what is the one thing it must do well?**
+
+> The most important thing is that it should give us accurate, real-time visibility of our inventory and help us avoid running out of essential products.
+>
+> We don't want to manually check every fragrance oil, bottle or finished perfume.
+>
+> We should be able to ask the assistant something and immediately receive a clear answer.
+>
+> It should also recommend what needs to be reordered, from which supplier, and in what quantity.
+>
+> And most importantly, it should never place a large purchase order without my approval.
+
+**His final comment:**
+
+> I don't want a complicated inventory system that I have to spend hours learning how to use. I want something simple. If I can communicate with an AI assistant in normal language, check my stock, understand what needs purchasing, and approve orders without going through unnecessary steps, that would genuinely help our business.
+
+**What I took from it:**
+
+- **Covered by the app:** stock in one place; low-stock alerts; a reorder form with supplier and quantity; the PKR 50,000 approval limit, with larger orders approved by Basit or Talha; a supplier directory with past orders; spend and an audit log.
+- **Partly covered:** each supplier's lead time is stored, but the reorder point is set by hand; stock movement history is recorded, but there is no best-sellers ranking; perfume production is recorded item by item.
+- **Out of scope:** seasonal planning; recipes (a bill of materials); syncing online sales.
 
 ## 2. Proposal (one page)
 
-**For:** _business name_ · **From:** Muhammad Talha, Forward Deployed Engineer · **Date:** _date_
+**For:** Mahasit Fragrance · **From:** Muhammad Talha, Forward Deployed Engineer · **Date:** 12 Dec 2026
 
-**The problem.** _One or two sentences in the client's terms, from the discovery notes._
+**The problem.** "We don't always have one centralized place showing the exact available stock," so shortages of oils, bottles, pumps or boxes are found too late: "this can delay customer orders, affect delivery commitments, and potentially result in lost sales." And larger purchases "should require my or Talha's approval."
 
 **What you get.** Stockroom Inventory, used from the Claude or ChatGPT your team already has:
 
 - **See your stock in one message.** "What's running low?" shows a table of every product below its reorder point; "how is the stockroom doing?" shows stock value, low items, open and overdue orders, and orders waiting for approval.
-- **Reorder in one step.** "Reorder whatever is low from Indus Foods" opens a reorder form with suggested quantities. Staff can also build an order over several messages.
-- **Spend only what a manager agrees to.** Orders below your threshold (PKR 50,000 to start, you can change it) go through at once; larger ones need the word ORDER typed, then a manager's approval. A manager can't approve their own order.
+- **Reorder in one step.** "Reorder whatever is low from your bottle supplier" opens a reorder form with suggested quantities. Staff can also build an order over several messages.
+- **Spend only what Basit or Talha agrees to.** Orders below your threshold (PKR 50,000 to start, you can change it) go through at once; larger ones need the word ORDER typed, then Basit's or Talha's approval. A manager can't approve their own order; Basit, as owner, can, and it is recorded in the audit log.
 - **Nothing forgotten.** Waiting orders are reminded after 1 and 3 days and cancelled after 7; late deliveries are marked overdue.
 - **Stock that adds up.** Every sale, delivery, count and adjustment is recorded with who did it, and a delivery can't be counted twice.
 - **Your data is yours.** No other business can see it; every change is in an audit log your admin can read.
@@ -51,6 +130,9 @@ Questions to ask, in order. Write their answers as close to their words as you c
 - Barcode scanning, and importing a catalog from a spreadsheet
 - A separate database for your business (you share secure, separated storage with other clients)
 - Company sign-in (single sign-on)
+- Seasonal planning (preparing stock ahead of Eid, Ramadan, wedding seasons and sale events)
+- Recipes (a bill of materials for each perfume)
+- Syncing online sales
 
 **Acceptance.** The app is accepted when the five tests in section 5 pass with your team.
 
@@ -83,16 +165,18 @@ Follow the demo script in `NOTES.md`, using their own products if they were load
 
 **What I will change because of it:** _to fill in_
 
+Also planned: a demo to a software agency owner in Houston, USA, who has a potential client for this app. I will record his view on the price and whether agencies would sell it. Feedback: to fill in after the demo.
+
 ## 5. Acceptance tests
 
-Agree five tests **in the client's own words** before they try the app, then mark each one after they try it themselves. The examples show the kind of test; replace them with theirs.
+Drafted from the interview; Basit confirms or rewrites each in his own words and tries it in the live demo.
 
 | # | Test, in the client's words | Steps they took | Result |
 | --- | --- | --- | --- |
-| 1 | _e.g. "I can see which items are about to run out without opening the register."_ | | _passed or failed_ |
-| 2 | _e.g. "My stock keeper can't place a big order without me agreeing."_ | | _passed or failed_ |
-| 3 | _e.g. "When the oil delivery comes, the stock goes up by what arrived, once."_ | | _passed or failed_ |
-| 4 | _e.g. "I can reorder from one supplier in one message."_ | | _passed or failed_ |
-| 5 | _e.g. "Nobody from another shop can see my prices or suppliers."_ | | _passed or failed_ |
+| 1 | "I can ask how much of any fragrance oil, perfume base, bottle, pump or box we have, and get a clear answer without anyone checking by hand." | | Result: not yet tried |
+| 2 | "The assistant warns me which essential materials are running low before they run out." | | Result: not yet tried |
+| 3 | "It recommends what needs to be reordered, from which supplier and in what quantity." | | Result: not yet tried |
+| 4 | "A purchase above PKR 50,000 is not placed until I or Talha approve it." | | Result: not yet tried |
+| 5 | "I can see a supplier's contact details, delivery time, payment terms and previous orders in one place." | | Result: not yet tried |
 
-**Overall:** _passed / passed with changes / failed_, and what happens next (_signed, trial month, changes first, declined_).
+**Overall:** Not yet tried.

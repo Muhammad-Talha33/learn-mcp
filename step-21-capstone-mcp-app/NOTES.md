@@ -121,7 +121,7 @@ All test files run against a throwaway database on the Neon `dev` branch locally
 | `test/seed.test.ts` | Both sample companies load (migration 0004 fixed a Potohar SKU the CHECK refused, found while seeding production) | 2 of 2 |
 | `scripts/check-architecture.sh` | Rules 1 to 10 and 12 to 14 | passes |
 
-CI result: test and build green on 826842a (manual workflow run); the deploy jobs run on the next push to main.
+CI result: all four jobs green on 3f51861 (run 48938821974): test, build, deploy-staging and deploy-production, with production approved by hand in the GitHub production environment.
 
 ## Evaluation: 25 prompts (run by hand)
 
@@ -197,16 +197,6 @@ After either change, these rows are run again in both clients and the result is 
 - **KV settings cache** can be up to a minute stale in another location; the threshold used for an order is read from Neon.
 - **Emails aren't verified** (no email sender); invitations rely on the unguessable link.
 
-## Demo script (3 minutes)
-
-1. **0:00 Who and what (20 s).** "Chenab Traders is a Lahore grocery distributor. Their stock lives in a register and WhatsApp. Stockroom Inventory lets their staff run it by asking Claude."
-2. **0:20 The overview (30 s).** "How is the stockroom doing?" The dashboard: stock value, the items below their reorder point, one overdue oil order and one order waiting for approval.
-3. **0:50 What's low (25 s).** "What's running low?" The stock table, filtered. Point at rice and oil.
-4. **1:15 Reorder (40 s).** "Reorder whatever is low from Indus Foods." The reorder form proposes quantities; submit. Below the threshold it is approved at once.
-5. **1:55 Big order and approval (40 s).** "Order 1,000 large cartons from Punjab Packaging." It asks to type ORDER (65,000 over the 50,000 threshold). Then "show me that order": the PO card, waiting approval; approve it as the admin, recorded as self-approved.
-6. **2:35 Safety (20 s).** "Show me PO-POTA0003" (Potohar's order): not found. "Every company only ever sees its own data, and the tests prove it."
-7. **2:55 Close (5 s).** "Built on Cloudflare and Neon for about five dollars a month in infrastructure."
-
 ## Price
 
 **Suggested price: PKR 12,000 per company per month** (about USD 43) for up to 10 users, with a one-time setup of PKR 30,000 (loading suppliers, products and the first count, and training the team in one visit).
@@ -225,14 +215,10 @@ After either change, these rows are run again in both clients and the result is 
 
 ## Which service would I sell first
 
-_Draft for you to rewrite in your own words after reading [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/) and the three pages after it:_
-
-I would sell "no more stock-outs" as a service to small grocery and FMCG distributors in Lahore and Faisalabad: I set up Stockroom Inventory, load their catalog and suppliers, and every Monday the app shows their manager what is low and drafts the reorders for approval. I would price it per result, about PKR 1,000 per approved reorder up to a monthly cap of PKR 15,000, because the owner cares about orders placed on time, not about software.
+I would sell "no more stock-outs" as a service to small product businesses in Pakistan, such as distributors and brands like Mahasit Fragrance. My first client is Mahasit Fragrance: I am a co-founder, and Basit Javed, its founder and CEO, asked for exactly this. I would charge by result, about PKR 1,000 for each approved reorder, capped at PKR 15,000 a month, because the owner cares about orders placed on time, not about software. The flat PKR 12,000 a month in the Price section is the simple option. The per-result price is for a client who would rather pay for results: twelve approved reorders a month cost about the same as the flat fee, and the cap means it never costs more than PKR 15,000. A second route is a software agency in Houston, USA, which may resell the app to its own clients.
 
 ## Reflection
 
-_Draft lines for you to rewrite in your own words:_
-
-- **What I learned:** _how to turn a client's rules (who may approve spend, what happens when nobody does) into tools, a Durable Object and a Workflow, and prove each rule with a test._
-- **What was hard and how I got past it:** _fitting staging and production into the free plan's limits (D1, Hyperdrive, crons); I retired old steps' resources, shared the sign-in database and used Workflow waits instead of a cron._
-- **What I will learn next on my own:** _…_
+- **What I learned:** how to build a whole product, not just one feature: data kept separate for each company, purchase approvals run by a Workflow, widgets in the chat, CI/CD with staging and production, and an interview with a real client.
+- **What was hard and how I got past it:** staging sign-in broke because staging and production shared one D1 database, so staging tried to use production's signing key. I fixed it with a separate signing-key table for each environment. Claude also kept showing old widgets after a redesign; I fixed it by putting a version in each widget's URI.
+- **What I will learn next on my own:** making the tool-description changes the eval found, then preparing for the CCDV-F exam.
