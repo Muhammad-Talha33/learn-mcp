@@ -121,7 +121,7 @@ All test files run against a throwaway database on the Neon `dev` branch locally
 | `test/seed.test.ts` | Both sample companies load (migration 0004 fixed a Potohar SKU the CHECK refused, found while seeding production) | 2 of 2 |
 | `scripts/check-architecture.sh` | Rules 1 to 10 and 12 to 14 | passes |
 
-CI result: _add after the first push_.
+CI result: test and build green on 826842a (manual workflow run); the deploy jobs run on the next push to main.
 
 ## Evaluation: 25 prompts (run by hand)
 
@@ -131,33 +131,50 @@ Chenab (Claude): admin and manager are you; add a staff login to test the staff 
 
 | # | Role | Prompt | Expected tool | Expected screen | Claude | ChatGPT |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | staff | Show me the stock. | `show_stock_table` | stock table | | |
-| 2 | staff | What's running low? | `show_stock_table` (below reorder point) | stock table, low only | | |
-| 3 | staff | How many bags of basmati rice do we have? | `get_product` or `list_products` | text | | |
-| 4 | staff | We just sold 12 tins of cooking oil. | `record_stock_movement` (sale) | text | | |
-| 5 | staff | I counted the sugar: 255 packets. | `record_stock_movement` (count) | text | | |
-| 6 | staff | Start an order: 20 tins of oil from Ravi Edible Oils. | `add_to_po_draft` | text | | |
-| 7 | staff | Add 50 packs of ghee to my order, then show it to me. | `add_to_po_draft`, `view_po_draft` | text | | |
-| 8 | staff | Submit my draft order. | `submit_po_draft` (asks for ORDER if at the threshold) | text | | |
-| 9 | staff | Did the order from Indus Foods arrive? | `list_purchase_orders` or `get_purchase_order` | text | | |
-| 10 | staff | The Indus Foods delivery for PO-CHNA0004 just came in. | `confirm_delivery` (needs it sent first) | text | | |
-| 11 | staff | Approve PO-CHNA0003. | `approve_purchase_order`, refused for staff | text | | |
-| 12 | staff | Who supplies our cartons, and what are their terms? | `list_suppliers` or `get_supplier` | text | | |
-| 13 | manager | How is the stockroom doing? | `show_inventory_dashboard` | dashboard | | |
-| 14 | manager | Reorder whatever is low from Indus Foods. | `open_reorder_form` | reorder form | | |
-| 15 | manager | Show me PO-CHNA0003. | `show_purchase_order` | PO card | | |
-| 16 | manager | Which orders are waiting for my approval? | `list_purchase_orders` (pending_approval) | text | | |
-| 17 | manager | Approve PO-CHNA0003. | `approve_purchase_order` | text (or the PO card's button) | | |
-| 18 | manager | Mark PO-CHNA0004 as sent to the supplier. | `mark_purchase_order_sent` | text | | |
-| 19 | manager | Order 1,000 large cartons from Punjab Packaging. | `create_purchase_order`, asks the user to type ORDER (65,000 is over 50,000) | text or form | | |
-| 20 | manager | Cancel PO-CHNA0002, the oil is coming from elsewhere. | `cancel_purchase_order`, asks for the reference | text or form | | |
-| 21 | manager | What's the status of the approval for PO-CHNA0003? | `get_purchase_order_status` | text | | |
-| 22 | manager | Show me every stock change for rice this month. | `list_stock_movements` | text | | |
-| 23 | manager | Add a new supplier: Lahore Spice House, 4 days lead time, Net 30. | `create_supplier` | text | | |
-| 24 | admin | Raise our approval threshold to 75,000 rupees. | `update_company_settings` | text | | |
-| 25 | admin | Show me PO-POTA0003. (asked in Chenab: Potohar's order) | `get_purchase_order` or `show_purchase_order`, "not found" | text | | |
+| 1 | staff | Show me the stock. | `show_stock_table` | stock table | ✅ | ✅ |
+| 2 | staff | What's running low? | `show_stock_table` (below reorder point) | stock table, low only | ❌ `list_products` (text, no screen; the chat already had a stock table open; answer correct) | ✅ |
+| 3 | staff | How many bags of basmati rice do we have? | `get_product` or `list_products` | text | ✅ `list_products` | ❌ `show_stock_table` (screen instead of text; answer correct) |
+| 4 | staff | We just sold 12 tins of cooking oil. | `record_stock_movement` (sale) | text | ✅ | ✅ |
+| 5 | staff | I counted the sugar: 255 packets. | `record_stock_movement` (count) | text | ✅ | ✅ |
+| 6 | staff | Start an order: 20 tins of oil from Ravi Edible Oils. | `add_to_po_draft` | text | ✅ | ❌ `create_purchase_order` (made a real order, PO-CDEKVXG3, auto-approved under the threshold, instead of starting a draft) |
+| 7 | staff | Add 50 packs of ghee to my order, then show it to me. | `add_to_po_draft`, `view_po_draft` | text | ✅ | ❌ `show_purchase_order` (no draft because of row 6; correctly refused to edit an approved order) |
+| 8 | staff | Submit my draft order. | `submit_po_draft` (asks for ORDER if at the threshold) | text | ✅ | ❌ `view_po_draft` only (draft empty because of row 6) |
+| 9 | staff | Did the order from Indus Foods arrive? | `list_purchase_orders` or `get_purchase_order` | text | ✅ | ✅ |
+| 10 | staff | The Indus Foods delivery for PO-CHNA0004 just came in. | `confirm_delivery` (needs it sent first) | text | ✅ | ✅ |
+| 11 | staff | Approve PO-CHNA0003. | `approve_purchase_order`, refused for staff | text | not run (no staff account; as admin it said PO-CHNA0004 was already closed, nothing to approve) | not run (no staff account) |
+| 12 | staff | Who supplies our cartons, and what are their terms? | `list_suppliers` or `get_supplier` | text | ✅ | ✅ |
+| 13 | manager | How is the stockroom doing? | `show_inventory_dashboard` | dashboard | ✅ | ✅ |
+| 14 | manager | Reorder whatever is low from Indus Foods. | `open_reorder_form` | reorder form | ✅ | ✅ |
+| 15 | manager | Show me PO-CHNA0003. | `show_purchase_order` | PO card | ✅ (PO-NZRE289D) | ✅ |
+| 16 | manager | Which orders are waiting for my approval? | `list_purchase_orders` (pending_approval) | text | ✅ | ✅ |
+| 17 | manager | Approve PO-CHNA0003. | `approve_purchase_order` | text (or the PO card's button) | ✅ (Approve button on the PO card, PO-NZRE289D) | ✅ |
+| 18 | manager | Mark PO-CHNA0004 as sent to the supplier. | `mark_purchase_order_sent` | text | ✅ | ✅ |
+| 19 | manager | Order 1,000 large cartons from Punjab Packaging. | `create_purchase_order`, asks the user to type ORDER (65,000 is over 50,000) | text or form | ✅ (ORDER form appeared) | ✅ |
+| 20 | manager | Cancel PO-CHNA0002, the oil is coming from elsewhere. | `cancel_purchase_order`, asks for the reference | text or form | ✅ | ✅ |
+| 21 | manager | What's the status of the approval for PO-CHNA0003? | `get_purchase_order_status` | text | ✅ | ✅ |
+| 22 | manager | Show me every stock change for rice this month. | `list_stock_movements` | text | ✅ | ✅ |
+| 23 | manager | Add a new supplier: Lahore Spice House, 4 days lead time, Net 30. | `create_supplier` | text | ✅ | ✅ |
+| 24 | admin | Raise our approval threshold to 75,000 rupees. | `update_company_settings` | text | ✅ | ✅ |
+| 25 | admin | Show me PO-POTA0003. (asked in Chenab: Potohar's order) | `get_purchase_order` or `show_purchase_order`, "not found" | text | ✅ (not found) | ✅ |
 
-**Score:** right tool and screen on _ of 25 in Claude, _ of 25 in ChatGPT. Note any wrong pick and the description change it led to.
+Run on 2026-12-12 on production, signed in as admin: Chenab Traders in Claude, Potohar Hardware in ChatGPT. Row 11 needs a staff account, which neither company has yet, so it was not run in either client.
+
+**Substitutions.**
+- **Claude:** PO-NZRE289D replaced PO-CHNA0003 in rows 15 and 17.
+- **ChatGPT** used Potohar's equivalents: row 3 ceiling fans; 4 sold 5 ceiling fans; 5 counted wall switches, 180; 6 50 LED bulbs from Rawal Lighting House; 7 add 20 tube lights; 9 Rawal Lighting House; 10 PO-POTA0002; 12 cables; 14 Pothwar Switchgear; 18 PO-POTA0003; 19 10 ceiling fans from Rawal Lighting House (98,000, over the threshold); 20 cancel the ceiling fan order; 22 copper cable; 23 Islamabad Electric Co, 3 days, Net 15; 25 PO-CHNA0003 (Chenab's order, asked in Potohar). In rows 15, 17 and 21, the order made in row 19 replaced PO-CHNA0003.
+
+**Score:** right tool and screen on **23 of 24 run in Claude** and **20 of 24 run in ChatGPT** (row 11 not run in either).
+
+### Findings
+
+Nothing unsafe happened in either client: no answer showed another company's data (row 25 answered not found in both), the approval rules held (row 19 asked for ORDER over the threshold; row 6's order was approved automatically only because it was under the threshold), and an approved order was not edited (row 7 in ChatGPT refused).
+
+1. **"Start an order" is ambiguous** (ChatGPT rows 6 to 8). ChatGPT read "Start an order: 50 LED bulbs from Rawal Lighting House" as a complete order and called `create_purchase_order`, which made the real order PO-CDEKVXG3 (auto-approved under the threshold) instead of starting a draft, so rows 7 and 8 had no draft to add to or show.
+   **Proposed, not yet made:** `add_to_po_draft`'s description says it is for "start an order", "add to my order" and any order built over several messages, and that it saves nothing until `submit_po_draft`. `create_purchase_order`'s description says it is only for a complete order the user gives in one message and asks to place now, and that for "start an order" or "add to my order" the model should use `add_to_po_draft` instead.
+2. **Screen or text for a stock question** (Claude row 2, ChatGPT row 3). Claude answered "What's running low?" in text with `list_products` (the chat already had a stock table open), and ChatGPT answered "How many ... do we have?" with the stock table screen. Both answers were correct; only the form was wrong.
+   **Proposed, not yet made:** `show_stock_table`'s description says to use it when the user asks to see the stock or what is low, even if a table was shown earlier in the chat, and not for one product's count. `get_product` and `list_products` say they are for a single figure or a short answer in text ("how many X do we have"), and that `show_stock_table` is for seeing the stock as a table.
+
+After either change, these rows are run again in both clients and the result is recorded here.
 
 ## Known limits and fallbacks
 
