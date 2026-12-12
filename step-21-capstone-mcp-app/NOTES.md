@@ -3,7 +3,7 @@
 **Live production `/mcp` URL:** https://learn-mcp-step-21.mtalha-dev.workers.dev/mcp
 Staging: https://learn-mcp-step-21-staging.mtalha-dev.workers.dev/mcp
 
-- **Demo video (up to 3 minutes):** _link to add_
+- **Demo video (up to 3 minutes):** https://drive.google.com/file/d/1m_YauJLqa_tnyd72Lqp6Gc7GK9ENiK-z/view?usp=drive_link
 - **Project defence video:** _link to add_
 - **Screenshots (13):** `claude.png` (Chenab Traders in Claude), `claude-2-stock.png`, `claude-3-reorder.png`, `claude-4-confirm.png`, `claude-before-approval.png`, `claude-approval.png`, `claude-7-status.png`, `claude-8-cross-tenant.png`; `chatgpt.png` (Potohar Hardware in ChatGPT), `chatgpt-2-dashboard.png`, `chatgpt-3-po-before-approve.png`, `chatgpt-3-po-after-approve.png`, `chatgpt-cross-tenant.png`
 
