@@ -1,0 +1,229 @@
+# Step 21: CI/CD for Stockroom Inventory, the capstone (RELEASE.md).
+#
+#   every push or pull request that changes step-21-capstone-mcp-app/
+#     1. test               architecture check (rules 1 to 10 and 12 to 14: the
+#                           tenant boundary, the stock ledger, purchase order
+#                           writes and the approval Workflow binding), widget
+#                           build, typecheck, then the WHOLE test suite (the
+#                           cross-tenant suite, security, signing keys, purchase
+#                           orders, the PO draft and the approval Workflow
+#                           included) against a throwaway Postgres in this job.
+#                           No secrets.
+#     2. build              cf build once per mode (staging, production), a
+#                           credential-free cf deploy --prebuilt --dry-run of
+#                           each, and both builds kept as artifacts. Every later
+#                           job deploys exactly these files: nothing is rebuilt.
+#   a push to main, after build passes
+#     3. deploy-staging     cf deploy --prebuilt of the staging build, then the
+#                           public smoke test against staging.
+#     4. deploy-production  WAITS FOR YOUR APPROVAL (GitHub environment
+#                           "production", you as required reviewer). Writes the
+#                           live version and its rollback command to the job
+#                           summary, deploys the production build at 100%, then
+#                           runs the public smoke test against production.
+#
+# Migrations are NOT run here, D1 or Neon. Apply any D1 migration by hand
+# (npm run db:migrate:remote) before pushing the code that needs it: the D1
+# sign-in database is shared by staging and production, so a migration run by
+# deploy-staging would reach production before you approve it. Neon migrations
+# need the owner's connection string, which never leaves your machine. Both
+# stay additive, so the code that is live can always run on the new schema and
+# a rollback is safe (RELEASE.md).
+#
+# Never from CI: the first deploy, creating or rotating secrets, Hyperdrive,
+# KV or any other resource (--no-provision makes cf refuse to create one), and
+# evals (they cost money; the 25-prompt eval set is run by hand in Claude and
+# ChatGPT, NOTES.md).
+#
+# Secrets (added by you in GitHub, never in this file or in chat):
+#   repository secrets   CLOUDFLARE_API_TOKEN (Workers Scripts Edit on the
+#                        account; no D1 permission, as CI runs no migration),
+#                        CLOUDFLARE_ACCOUNT_ID. The same two step 18 uses.
+#   environments         "staging" (no protection rules) and "production" (you
+#                        as required reviewer), the same two step 18 uses. No
+#                        environment secrets are read by step 21.
+name: step-21 CI
+
+on:
+  push:
+    paths:
+      - "step-21-capstone-mcp-app/**"
+      - ".github/workflows/step-21-ci.yml"
+  pull_request:
+    paths:
+      - "step-21-capstone-mcp-app/**"
+      - ".github/workflows/step-21-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-21-capstone-mcp-app
+
+env:
+  # cf sends no usage telemetry from CI.
+  CF_SEND_TELEMETRY: "false"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        # Postgres 17, like the Neon projects. Stockroom Inventory has no
+        # search by meaning, so it needs no pgvector.
+        image: postgres:17
+        env:
+          # A throwaway password for a container that lives only for this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The tests create their own databases here and drop them at the end,
+      # as stockroom_owner, a non-superuser like Neon's owner (step below).
+      TEST_DATABASE_URL: postgresql://stockroom_owner:ci-only-owner@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      # Why a non-superuser owner and pg_signal_backend: see step-17-ci.yml.
+      # Neon's owner isn't a superuser, so neither is this one, or the
+      # privilege tests (RLS, the append-only audit log) would pass here and
+      # fail on Neon.
+      - name: Make a non-superuser owner role, like Neon's
+        env:
+          PGPASSWORD: ci-only-throwaway
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE stockroom_owner LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-owner';
+          GRANT pg_signal_backend TO stockroom_owner;
+          SQL
+      - run: npm ci
+      - name: Build the widgets
+        run: npm run build:widgets
+      # cf workers types reads cloudflare.config.ts only: no login.
+      - name: Typecheck
+        run: npm run typecheck
+      # Every test file, one at a time (vitest.config.ts).
+      - name: The whole test suite
+        run: npx vitest run
+
+  # Build once per mode. cf build needs no credentials, and records its mode
+  # in the output, so cf deploy --prebuilt can only deploy it as that mode.
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      # The widgets are bundled into the Worker (with their content-hashed
+      # URIs), so they come first.
+      - name: Build the widgets
+        run: npm run build:widgets
+      - name: Build staging
+        run: |
+          npx cf build --mode staging
+          npx cf deploy --prebuilt --dry-run
+          mkdir -p ../build && mv .cloudflare/output ../build/staging
+      - name: Build production
+        run: |
+          npx cf build --mode production
+          npx cf deploy --prebuilt --dry-run
+          mv .cloudflare/output ../build/production
+      - uses: actions/upload-artifact@v4
+        with:
+          name: step-21-worker-build-${{ github.sha }}
+          path: build/
+          retention-days: 14
+          if-no-files-found: error
+
+  deploy-staging:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One staging deploy at a time; a newer push waits for the older one.
+    concurrency:
+      group: step-21-staging
+      cancel-in-progress: false
+    # No protection rules: staging deploys on every green push to main.
+    environment:
+      name: staging
+      url: https://learn-mcp-step-21-staging.mtalha-dev.workers.dev/mcp
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step-21-worker-build-${{ github.sha }}
+          path: build/
+      # No D1 migration here: the D1 is shared with production (header).
+      - name: Deploy staging (the build from the build job)
+        run: |
+          mkdir -p .cloudflare && rm -rf .cloudflare/output && cp -r ../build/staging .cloudflare/output
+          npx cf deploy --prebuilt --mode staging --no-provision --tag "${GITHUB_SHA::8}" --message "CI deploy of ${GITHUB_SHA::8}"
+      - name: Smoke test (staging, public checks)
+        run: npm run smoke:staging
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: step-21-production
+      cancel-in-progress: false
+    # Your approval is asked here, before the token is handed to this job.
+    # Check the widgets in a new staging chat first (RELEASE.md).
+    environment:
+      name: production
+      url: https://learn-mcp-step-21.mtalha-dev.workers.dev/mcp
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step-21-worker-build-${{ github.sha }}
+          path: build/
+      # The version that is live now, and the command that brings it back.
+      - name: Record the rollback target
+        run: npm run release -- previous
+      - name: Deploy production at 100% (the build from the build job)
+        run: |
+          mkdir -p .cloudflare && rm -rf .cloudflare/output && cp -r ../build/production .cloudflare/output
+          npx cf deploy --prebuilt --mode production --no-provision --tag "${GITHUB_SHA::8}" --message "CI deploy of ${GITHUB_SHA::8}"
+      - name: Smoke test (production, public checks)
+        run: npm run smoke:production

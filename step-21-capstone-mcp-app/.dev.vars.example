@@ -1,0 +1,27 @@
+# Local secrets and overrides for the Worker under `cf dev` go in .dev.vars
+# (never committed). Copy this file to .dev.vars and fill it in.
+#
+# From step 6 the Worker holds no database connection string at all: it reaches
+# Neon through the HYPERDRIVE binding. Connection strings for the scripts and
+# for local Hyperdrive live in .env instead (see .env.example), so they never
+# become Worker variables.
+
+# Local dev runs on localhost, so tokens must be issued for it, not for the
+# deployed URLs in environments.ts.
+# Staging and production each get their own values for both secrets.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Signs cookies and OAuth state. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# On the deployed Workers npm run deploy:first:staging / deploy:first:production
+# sets it; to rotate it later run (and the same with learn-mcp-step-21-staging)
+#   npx cf workers secrets update BETTER_AUTH_SECRET --worker learn-mcp-step-21
+BETTER_AUTH_SECRET=replace-me-with-a-random-32-byte-value
+
+# The HMAC key that seals confirmation state (src/confirm.ts). At
+# least 32 bytes. Generate it the same way as BETTER_AUTH_SECRET, and keep it
+# different from it. On learn-mcp-step-21 (to rotate it):
+#   npx cf workers secrets update CONFIRMATION_SECRET --worker learn-mcp-step-21
+# Rotating it cancels every confirmation in flight (they last 5 minutes); see
+# SECURITY.md, "Rotating secrets".
+CONFIRMATION_SECRET=replace-me-with-another-random-32-byte-value

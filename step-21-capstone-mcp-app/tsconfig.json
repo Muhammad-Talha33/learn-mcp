@@ -1,0 +1,21 @@
+{
+  // TypeScript only type-checks this project. cf builds it with Cloudflare's Vite plugin.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    // The Node scripts import each other with .ts extensions, which Node needs
+    // to run TypeScript directly (no build step).
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  // .cloudflare/types holds Env and the Workers runtime types, generated from
+  // cloudflare.config.ts by `cf workers types` (npm run typecheck).
+  "include": ["src", "scripts", "environments.ts", "cloudflare.config.ts", "vite.config.ts", ".cloudflare/types"]
+}
