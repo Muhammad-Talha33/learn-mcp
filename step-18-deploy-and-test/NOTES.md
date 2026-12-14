@@ -6,7 +6,7 @@ Staging: https://learn-mcp-step-18-staging.mtalha-dev.workers.dev/mcp (deployed 
 green push to `main`). How to release and roll back is in [RELEASE.md](RELEASE.md); the manual
 pass in each client is [TEST-PLAN.md](TEST-PLAN.md).
 
-Defence video: owed (mic broken).
+Defence video: https://drive.google.com/file/d/1xj-Rqf-5I7IXftCtnCOZIQMS-l5GdbXg/view?usp=drive_link
 
 ## Decisions
 

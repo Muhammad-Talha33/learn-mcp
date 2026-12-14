@@ -194,7 +194,7 @@ support), so both used `list_recent_events`.
 
 ## Project defence
 
-Video: (link to add later)
+Video: https://drive.google.com/file/d/1_8hopjgL81l_y_JJ8VRzxp_QHZj116Ps/view?usp=sharing
 
 ## Reflection
 
